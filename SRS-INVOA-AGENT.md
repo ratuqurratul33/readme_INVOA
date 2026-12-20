@@ -1,0 +1,178 @@
+# SRS — INVOA AGENT
+
+## Identitas dan status
+
+- **Versi:** 1.0, disusun dari [PRD INVOA AGENT](PRD-INVOA-AGENT.md) yang dinyatakan telah disetujui pengguna.
+- **Cakupan:** rilis lomba aplikasi web responsif untuk kedai kopi kecil, di-deploy ke Vercel.
+- **Status SRS:** siap ditinjau Business Owner dan Technical Lead; persetujuan SRS belum dicatat.
+- **Dokumen turunan:** [FRS](FRS-INVOA-AGENT.md) dan [NFR](NFR-INVOA-AGENT.md) masih versi lama dan perlu diselaraskan setelah SRS disetujui.
+
+## 1. Tujuan dan batas sistem
+
+Sistem membantu pemilik mengelola invoice, pembayaran penuh, kwitansi, pengeluaran, kas, bahan, stok, menu, resep, HPP, food cost, campaign, impor CSV, dan pembacaan bon. AI Agent membantu membaca data, menghitung, menyiapkan draft, serta menjelaskan dampak. Perubahan yang disiapkan AI, CSV, atau OCR memerlukan pratinjau dan konfirmasi pengguna.
+
+Pemasukan dicatat ketika pembayaran invoice diterima, bukan ketika invoice diterbitkan. Invoice belum dibayar tetap dapat dipantau melalui status, tanpa modul piutang. Pembayaran sebagian/cicilan, kwitansi gabungan, multi-profil penuh, hak staf terpisah, integrasi bank, pengiriman pesan otomatis, dan campaign lintas menu yang kompleks berada di luar rilis lomba.
+
+## 2. Konteks dan arsitektur logis
+
+```text
+Pemilik → UI web Next.js → layanan aplikasi/API → PostgreSQL terkelola
+                │                   ├→ kalkulator HPP, invoice, kas, stok
+                │                   ├→ impor CSV dan pembaca OCR bon
+                └→ avatar chat ────→ orkestrator AI → API model AI
+                                         │
+                                         └→ fungsi baca/hitung dan draft aksi yang diizinkan
+```
+
+Semua penulisan dilakukan melalui layanan aplikasi yang memvalidasi identitas, profil, input, dan status transaksi. Fungsi manual, AI, CSV, dan OCR menggunakan aturan bisnis yang sama. Penyimpanan persisten berada di database terkelola; tidak mengandalkan filesystem sementara Vercel. Pilihan penyedia database, OCR, model AI, autentikasi, serta versi pustaka diputuskan Technical Lead.
+
+## 3. Aktor dan hak akses
+
+| Aktor | Kebutuhan akses |
+|---|---|
+| Pemilik usaha | Mengelola seluruh data usaha demo, menyetujui aksi, melihat laporan dan audit |
+| AI Agent | Membaca data sesuai profil melalui fungsi yang diizinkan, menyiapkan draft dan simulasi; tidak memiliki hak menulis tanpa persetujuan pemilik |
+| Layanan OCR | Mengubah gambar bon menjadi usulan data; hasilnya belum menjadi transaksi |
+| Layanan model AI | Membantu pemahaman perintah dan penjelasan berdasarkan konteks yang diberikan server |
+| Penyedia hosting/database | Menjalankan aplikasi dan menyimpan data; bukan pengguna bisnis |
+
+Satu akun demo pemilik dan satu profil usaha aktif cukup untuk rilis lomba. Semua entitas usaha tetap memiliki `profile_id` agar data tidak tercampur saat produk berkembang.
+
+## 4. Navigasi dan modul
+
+| Menu utama | Modul dan fungsi |
+|---|---|
+| Dashboard | Pemasukan diterima, pengeluaran tercatat, saldo kas, jumlah invoice belum dibayar/jatuh tempo, dan tindakan yang perlu perhatian |
+| Invoice & Kwitansi | Pelanggan, invoice manual/AI, status, penerimaan pembayaran penuh, PDF invoice/kwitansi, impor CSV terkait |
+| Menu & HPP | Menu tersedia, harga jual, resep batch/komponen, harga dasar HPP, perhitungan HPP/food cost, simulasi, impor CSV terkait |
+| Bahan & Stok | Bahan dan kemasan, satuan, harga dasar HPP, riwayat harga beli, stok/mutasi, supplier, impor CSV terkait |
+| Pengeluaran | Pengeluaran operasional, pembelian bahan, OCR bon, draft AI, impor CSV terkait |
+| Kas & Laporan | Tempat kas, mutasi kas, laporan arus masuk/keluar dan ringkasan transaksi |
+| Campaign & Diskon | Campaign sederhana dengan periode, menu sasaran, dan diskon per item |
+
+Avatar AI selalu terlihat dan membuka panel chat dari halaman mana pun. Impor CSV adalah tindakan pada menu yang relevan, bukan menu navigasi tersendiri. Pengaturan profil, mata uang, dan pajak berada pada akun/pengaturan. Dashboard utama tidak menampilkan detail stok, HPP, atau food cost.
+
+## 5. Kebutuhan fungsional
+
+| ID | Kebutuhan sistem |
+|---|---|
+| SRS-01 | Sistem menyediakan sesi pemilik demo dan membatasi semua data ke profil aktif. |
+| SRS-02 | Sistem menampilkan tujuh menu utama, avatar AI persisten, dan pengaturan terpisah. |
+| SRS-03 | Sistem mengelola pelanggan, supplier, tempat kas, bahan, menu, resep, serta pengaturan pajak. |
+| SRS-04 | Sistem membuat invoice manual dari pelanggan dan satu atau lebih item menu, dengan nomor unik, tanggal, jatuh tempo, diskon per item, opsi pajak, serta PDF. |
+| SRS-05 | AI dapat menyiapkan draft invoice dengan fungsi pencarian pelanggan/menu dan perhitungan server; pengguna dapat mengubah atau membatalkannya sebelum terbit. |
+| SRS-06 | Sistem menerima pembayaran penuh satu kali untuk invoice terbit/belum dibayar, mengubahnya menjadi Lunas, menambah kas dan pemasukan sekali, serta membuat kwitansi terpisah. |
+| SRS-07 | Sistem menyediakan transaksi tunai langsung yang membuat invoice, pembayaran penuh, dan kwitansi sebagai satu alur atomik. |
+| SRS-08 | Sistem mencatat pengeluaran operasional dan pembelian bahan secara manual atau dari draft agen. Pembelian bahan menambah stok serta riwayat harga beli. |
+| SRS-09 | Sistem mengelola stok awal dan mutasi stok, mencegah stok negatif untuk penjualan menu yang memakai resep. |
+| SRS-10 | Sistem mengelola resep batch dan komponen yang dapat digunakan pada menu, termasuk bahan food dan kemasan/non-food serta jumlah hasil. |
+| SRS-11 | Sistem menghitung HPP dan food cost aktif dari harga dasar HPP yang disetujui pemilik; harga beli baru tidak mengubah harga dasar otomatis. |
+| SRS-12 | Sistem memberi peringatan saat harga pembelian berbeda, menghitung simulasi dampak, dan meminta persetujuan terpisah untuk memperbarui harga dasar HPP atau harga jual. |
+| SRS-13 | Sistem mengelola campaign sederhana dan satu diskon efektif per item invoice; pajak dihitung setelah diskon per item. |
+| SRS-14 | Tiap menu yang relevan menyediakan impor CSV dengan pemetaan kolom berbantuan AI, pratinjau, validasi baris, deteksi duplikat, dan konfirmasi sebelum simpan. |
+| SRS-15 | Sistem menerima foto bon, menghasilkan draft pembelian melalui OCR, menyediakan koreksi manual, dan menyimpan melalui alur pembelian setelah konfirmasi. |
+| SRS-16 | AI Agent dapat membaca data terotorisasi, memecah tugas, memanggil fungsi aplikasi, menjelaskan rumus/kondisi aktif/simulasi, dan menyiapkan rencana tindakan. |
+| SRS-17 | Setiap rencana aksi tulis oleh AI/CSV/OCR menampilkan dampak dan hanya dieksekusi setelah persetujuan; rencana tidak boleh dieksekusi dua kali. |
+| SRS-18 | Sistem menampilkan dashboard keuangan/invoice dan laporan kas ringkas dari transaksi yang telah tersimpan. |
+| SRS-19 | Sistem menyimpan audit tindakan: sumber manual/CSV/OCR/AI, aktor yang menyetujui, waktu, perubahan, dan hasil. |
+| SRS-20 | Sistem menyediakan akun dan data sintetis yang dapat digunakan untuk uji aplikasi melalui URL Vercel. |
+
+## 6. Alur sistem utama
+
+### 6.1 Menyiapkan bahan, resep, dan menu
+
+Pemilik mengisi data secara manual atau mengimpor CSV pada menu terkait → sistem memetakan satuan dan relasi bahan–resep–menu → pengguna memeriksa pratinjau → data awal disimpan → harga awal per satuan yang disetujui menjadi harga dasar HPP aktif → kalkulator menampilkan biaya batch, biaya komponen, HPP per porsi, food cost, dan margin kotor.
+
+### 6.2 Membuat invoice dan menerima pembayaran
+
+Pemilik memilih pelanggan dan item secara manual atau meminta draft AI → sistem menghitung diskon per item, dasar pajak, pajak, dan total → pemilik memeriksa → invoice diterbitkan dan PDF tersedia. Status menjadi Belum Dibayar sampai pembayaran penuh dikonfirmasi. Saat pembayaran diterima, pemilik memilih tempat kas → sistem secara atomik menyimpan pembayaran, menambah kas/pemasukan, mengubah status invoice menjadi Lunas, dan membuat kwitansi PDF. Invoice tetap dapat dibuka. Untuk transaksi tunai langsung, penerbitan invoice dan penerimaan pembayaran berjalan dalam satu tindakan yang disetujui.
+
+### 6.3 Mencatat pembelian dan mengevaluasi HPP
+
+Pemilik mengisi pembelian manual, memerintah chatbot, atau mengunggah bon → draft memuat supplier, bahan, jumlah, harga, tanggal, dan kas sumber → pemilik memeriksa serta menyetujui → sistem mengurangi kas, menambah stok, dan mencatat harga pembelian baru. Jika harga berbeda dari harga dasar HPP, sistem memberi peringatan dan menghitung simulasi HPP/food cost baru. Pemilik dapat mempertahankan harga dasar, menyetujui harga dasar baru, dan/atau menyetujui harga jual menu baru. Keputusan ini dicatat terpisah dari pembelian.
+
+### 6.4 Impor CSV
+
+Pengguna menekan Impor pada menu yang relevan → mengunggah CSV → sistem/AI mengusulkan jenis dan pemetaan kolom → pengguna melihat baris valid, duplikat, gagal, serta dampak kas/stok bila relevan → pengguna memperbaiki data atau pemetaan → pengguna mengonfirmasi → sistem menyimpan data yang disetujui dan mencatat sumber impor. Chatbot dapat memulai alur yang sama tanpa melewati pratinjau.
+
+### 6.5 Campaign dan diskon
+
+Pemilik membuat campaign dengan periode, menu sasaran, serta diskon per item → saat invoice disusun, sistem menawarkan diskon campaign yang berlaku → pemilik melihat nilai diskon efektif pada tiap item; diskon manual dapat menggantikan nilai campaign setelah pilihan jelas → pajak dihitung dari nilai item setelah diskon → total akhir ditampilkan sebelum invoice diterbitkan.
+
+## 7. Aturan bisnis
+
+| ID | Aturan |
+|---|---|
+| BR-01 | Setiap entitas usaha dan transaksi terikat pada `profile_id`; akses lintas profil ditolak. |
+| BR-02 | Jumlah barang, hasil resep, harga jual, dan nominal transaksi harus positif; stok awal dapat nol. Satuan harus kompatibel sebelum perhitungan. |
+| BR-03 | Invoice terbit/belum dibayar tidak menambah pemasukan atau kas. Hanya pembayaran penuh yang disetujui yang menambah kas dan pemasukan satu kali. |
+| BR-04 | Status invoice: Draft → Terbit/Belum Dibayar → Lunas; Draft/Terbit dapat dibatalkan sesuai aturan pembatalan. Invoice Lunas tetap tersimpan; kwitansi adalah dokumen terpisah yang merujuk pembayaran. |
+| BR-05 | Tidak ada pembayaran sebagian, cicilan, atau modul piutang. Jumlah pembayaran harus sama dengan total akhir invoice yang berlaku. |
+| BR-06 | Transaksi tunai langsung membuat invoice, pembayaran penuh, mutasi kas, dan kwitansi dalam satu transaksi atomik. |
+| BR-07 | Pengeluaran mengurangi satu tempat kas sekali. Pembelian bahan juga menambah stok dan menyimpan harga pembelian per unit dalam riwayat. |
+| BR-08 | Harga dasar HPP awal berasal dari input/impor yang disetujui. Pembelian baru tidak mengubah harga dasar HPP aktif otomatis, walaupun harga beli terbaru disimpan. |
+| BR-09 | Persetujuan perubahan harga dasar HPP menghasilkan versi baru. Perhitungan HPP aktif memakai versi yang berlaku; sistem juga dapat menampilkan simulasi berdasarkan harga beli terbaru. |
+| BR-10 | Biaya unit bahan = harga ÷ kuantitas dalam satuan dasar. Biaya batch = jumlah biaya bahan. Biaya komponen per porsi = biaya batch ÷ hasil batch. HPP menu = jumlah biaya komponen yang dipakai + kemasan/biaya langsung yang dicatat. |
+| BR-11 | Food cost = HPP per porsi ÷ harga jual per porsi × 100%. Margin kotor = (harga jual − HPP) ÷ harga jual × 100%. Angka aktif dan simulasi diberi label berbeda. |
+| BR-12 | Diskon hanya per item. Satu item memiliki satu diskon efektif; diskon manual dan campaign tidak ditumpuk diam-diam. Tidak ada diskon tambahan pada total invoice. |
+| BR-13 | Pajak opsional ditentukan nama dan persentasenya oleh pengguna. Pajak dihitung atas nilai setelah diskon per item; total pajak dan dasar perhitungannya ditampilkan. |
+| BR-14 | Pratinjau AI, CSV, dan OCR tidak menulis transaksi. Persetujuan terkait satu rencana/versi data dan hanya boleh dieksekusi sekali. |
+| BR-15 | Invoice historis berstatus Lunas yang diimpor tidak membuat mutasi kas/pemasukan baru. Invoice historis Belum Dibayar tetap berstatus invoice tanpa modul piutang. |
+| BR-16 | Dashboard utama hanya memuat ringkasan keuangan/invoice dan perhatian; rincian stok, HPP, serta food cost ada di menu terkait. |
+| BR-17 | Arsip CSV laporan ringkasan tidak langsung dianggap transaksi sumber untuk menghitung dashboard baru. |
+
+**Penajaman teknis yang perlu diputuskan Technical Lead:** kapan stok bahan berkurang untuk invoice belum dibayar (saat invoice terbit, saat barang diserahkan, atau saat lunas). Sampai diputuskan, implementasi tidak boleh mengurangi stok pada dua peristiwa berbeda. Aturan pembatalan invoice setelah stok terpakai juga harus mengikuti keputusan yang sama.
+
+## 8. Status, kegagalan, dan konsistensi
+
+- **Invoice:** Draft, Terbit/Belum Dibayar, Lunas, Batal. “Terbit” adalah peristiwa; “Belum Dibayar” adalah kondisi pembayaran yang ditampilkan. Pembayaran hanya diizinkan untuk invoice terbit dan belum dibayar.
+- **Rencana AI/impor/OCR:** Draft, Menunggu Persetujuan, Disetujui/Dijalankan, Dibatalkan, Gagal. Rencana yang datanya berubah sejak pratinjau harus dibuat ulang.
+- **Mutasi terkait:** pembayaran–kas–kwitansi dan pembelian–kas–stok–riwayat harga harus atomik. Pengulangan permintaan dengan kunci idempotensi yang sama tidak boleh membuat transaksi ganda.
+- **Error:** data tidak lengkap, satuan tidak cocok, pelanggan/bahan/menu tidak ditemukan, saldo/stok tidak cukup, duplikat CSV, hasil OCR ambigu, layanan AI gagal, atau versi pratinjau kedaluwarsa menghasilkan pesan yang dapat diperbaiki pengguna. Kesalahan AI/OCR tidak boleh mengubah data tanpa persetujuan.
+
+## 9. Integrasi dan antarmuka eksternal
+
+| Integrasi | Tujuan | Batas |
+|---|---|---|
+| Database PostgreSQL terkelola | Menyimpan data usaha, transaksi, audit, dan referensi berkas | Akses dari backend; backup serta restore mengikuti NFR yang diselaraskan kemudian |
+| API model AI | Memahami perintah, memetakan CSV, menjelaskan hasil, dan menyusun rencana | Angka final dihitung fungsi aplikasi; model tidak mengotorisasi mutasi |
+| Layanan OCR atau model vision | Membaca gambar bon menjadi draft terstruktur | Pengguna mengoreksi dan menyetujui sebelum simpan |
+| Penyimpanan berkas terkelola | Menyimpan bon/PDF bila diperlukan | File tidak disimpan permanen pada filesystem fungsi Vercel |
+| Vercel | Menyajikan web dan API | Rahasia disimpan pada environment server |
+| GitHub | Repositori dan deployment | Repositori publik lomba tidak memuat rahasia atau data pribadi nyata |
+
+Tidak ada integrasi pembayaran bank atau pengiriman WhatsApp/email otomatis pada rilis lomba.
+
+## 10. Model data konseptual
+
+| Entitas | Data inti dan relasi |
+|---|---|
+| User, BusinessProfile | identitas, pemilik, profil aktif, mata uang Rupiah |
+| Customer, Supplier | identitas mitra dan `profile_id` |
+| CashAccount, CashMovement | tempat kas, jenis mutasi, nominal, tanggal, referensi sumber |
+| Ingredient | nama, satuan dasar, stok, stok minimum, harga dasar HPP aktif, harga beli terakhir |
+| IngredientPriceHistory | bahan, harga per unit, jumlah beli, sumber manual/CSV/OCR/AI, tanggal, status sebagai dasar HPP atau riwayat beli |
+| StockMovement | bahan, jumlah masuk/keluar, tanggal, referensi transaksi |
+| RecipeComponent, RecipeLine | komponen/batch, bahan, jumlah per bahan, hasil batch, biaya versi aktif |
+| MenuItem, MenuComposition | nama, harga jual aktif, ketersediaan, komponen yang dipakai per porsi, kemasan, `profile_id` |
+| Campaign, CampaignItem | nama, periode, status, menu sasaran, diskon per item |
+| Invoice, InvoiceLine | pelanggan, nomor, status, tanggal, jatuh tempo, item, harga snapshot, diskon, pajak, total, sumber input |
+| Payment, Receipt | invoice, nominal penuh, tanggal, kas tujuan, nomor kwitansi, dokumen PDF |
+| Expense, Purchase, PurchaseLine | jenis biaya, supplier, bahan, jumlah, harga, kas sumber, tanggal, sumber input |
+| ImportBatch, ImportRow | menu asal, nama berkas, pemetaan, status baris, fingerprint duplikat, aktor konfirmasi |
+| OCRDraft, AgentPlan | input sumber, data hasil baca/rencana, dampak, versi data, status persetujuan |
+| AuditLog | aktor, sumber manual/CSV/OCR/AI, aksi, referensi, sebelum/sesudah, waktu, hasil |
+
+InvoiceLine menyimpan harga, diskon, dan pajak saat penerbitan agar perubahan harga menu/campaign kemudian tidak mengubah invoice lama. HPP aktif dan simulasi perlu memakai versi harga dasar yang dapat ditelusuri. Semua relasi lintas tabel harus dibatasi profil yang sama. Struktur tabel fisik, indeks, dan presisi numerik diputuskan Technical Lead.
+
+## 11. Ketertelusuran dan persetujuan
+
+| Tujuan PRD | Kebutuhan SRS terkait |
+|---|---|
+| Invoice sebagai arus masuk dan kwitansi terpisah | SRS-04 sampai SRS-07, BR-03 sampai BR-06 |
+| Tiga cara input dan bantuan AI | SRS-05, SRS-14 sampai SRS-17 |
+| HPP dasar yang dikendalikan pemilik | SRS-08 sampai SRS-12, BR-08 sampai BR-11 |
+| Campaign, diskon, pajak | SRS-13, BR-12 sampai BR-13 |
+| Dashboard sederhana dan tujuh menu | SRS-02, SRS-18, BR-16 |
+
+**Review Business Owner:** verifikasi cakupan dan alur pengguna. **Review Technical Lead:** putuskan waktu pengurangan stok pada invoice, arsitektur fisik, presisi perhitungan, pilihan integrasi, dan pengendalian transaksi. Catat nama, tanggal, versi, serta keputusan review sebelum SRS berstatus disetujui.
