@@ -1,11 +1,13 @@
 # SRS — INVOA AGENT
 
+> **INVOA AGENT** berarti **Invoice Automation Agent**. 
+
 ## Identitas dan status
 
-- **Versi:** 1.0, disusun dari [PRD INVOA AGENT](PRD-INVOA-AGENT.md) yang dinyatakan telah disetujui pengguna.
+- **Versi:** 1.1, disusun dari [PRD INVOA AGENT](PRD-INVOA-AGENT.md) yang dinyatakan telah disetujui pengguna.
 - **Cakupan:** rilis lomba aplikasi web responsif untuk kedai kopi kecil, di-deploy ke Vercel.
 - **Status SRS:** siap ditinjau Business Owner dan Technical Lead; persetujuan SRS belum dicatat.
-- **Dokumen turunan:** [FRS](FRS-INVOA-AGENT.md) dan [NFR](NFR-INVOA-AGENT.md) masih versi lama dan perlu diselaraskan setelah SRS disetujui.
+- **Dokumen turunan:** FRS dan NFR masih versi lama di folder kerja dan perlu diselaraskan setelah SRS disetujui; keduanya belum diterbitkan bersama SRS ini di repo.
 
 ## 1. Tujuan dan batas sistem
 
@@ -165,7 +167,66 @@ Tidak ada integrasi pembayaran bank atau pengiriman WhatsApp/email otomatis pada
 
 InvoiceLine menyimpan harga, diskon, dan pajak saat penerbitan agar perubahan harga menu/campaign kemudian tidak mengubah invoice lama. HPP aktif dan simulasi perlu memakai versi harga dasar yang dapat ditelusuri. Semua relasi lintas tabel harus dibatasi profil yang sama. Struktur tabel fisik, indeks, dan presisi numerik diputuskan Technical Lead.
 
-## 11. Ketertelusuran dan persetujuan
+## 11. Rincian data dan alur per modul
+
+### 11.1 Invoice, pembayaran, dan kwitansi
+
+Invoice minimum memuat nomor unik per profil, identitas usaha, pelanggan, tanggal terbit, jatuh tempo, item menu, kuantitas, harga satuan saat penerbitan, diskon per item, dasar pajak, nominal pajak, total akhir, status, serta catatan. PDF invoice menyajikan angka yang sama dengan data tersimpan. Kwitansi minimum memuat nomor, referensi invoice, pelanggan, tanggal dan metode pembayaran, tempat kas tujuan, nominal penuh, serta identitas usaha. PDF kwitansi dibuat setelah pembayaran sah dan invoice tetap dapat diakses.
+
+Alur pembayaran manual: buka invoice Belum Dibayar → pilih Terima Pembayaran → isi tanggal, metode, kas tujuan, dan bukti opsional → lihat ringkasan → konfirmasi → status menjadi Lunas, satu mutasi kas masuk tercatat, dan satu kwitansi tersedia. Pembayaran tunai saat pembuatan invoice menjalankan langkah tersebut sebagai satu transaksi. Kegagalan pembuatan kwitansi tidak boleh meninggalkan invoice Lunas tanpa catatan pembayaran; sistem dapat membentuk ulang berkas PDF dari pembayaran yang sudah tercatat tanpa membuat pembayaran baru.
+
+### 11.2 Bahan, stok, dan pengeluaran
+
+Bahan minimum memuat nama, kategori food/non-food, satuan dasar, stok, batas minimum, harga dasar HPP aktif, serta riwayat harga pembelian. Pembelian bahan memuat tanggal, supplier, bahan, kuantitas dan satuan, harga total, harga per unit hasil hitung, kas sumber, serta sumber input. Pengeluaran operasional memuat tanggal, kategori, deskripsi, nominal, kas sumber, dan catatan. Bahan yang sudah dipakai resep tidak dapat dihapus permanen sehingga riwayat HPP tetap dapat dijelaskan.
+
+Bon hanya menjadi sumber draft. Sistem menunjukkan teks/nilai yang terbaca, kolom yang belum pasti, dan selisih antara jumlah item dengan total bon bila ada. Pengguna dapat memperbaiki bahan, satuan, jumlah, supplier, kas, atau harga sebelum menyimpan pembelian. Hasil OCR yang belum dikonfirmasi tidak mengubah stok maupun kas.
+
+### 11.3 Resep bertingkat, HPP, dan food cost
+
+Satu resep komponen menyimpan nama, daftar bahan beserta jumlah dan satuan, serta banyaknya hasil batch. Menu dapat memakai beberapa komponen per porsi beserta kemasan dan biaya langsung lain. Sistem mengubah satuan yang kompatibel ke satuan dasar sebelum menghitung biaya. Nilai yang tidak dapat dikonversi harus meminta koreksi pengguna.
+
+Contoh yang harus dapat dijelaskan UI dan chatbot: jika gula dibeli Rp20.000 per 1.000 gram, harga dasarnya Rp20/gram. Resep memakai 150 gram gula, sehingga biaya gula untuk batch Rp3.000. Jika batch menghasilkan 20 porsi, kontribusi gula adalah Rp150 per porsi. Semua kontribusi bahan/komponen dan kemasan dijumlahkan menjadi HPP per porsi. Dengan HPP Rp6.760 dan harga jual Rp15.000, food cost sekitar 45,07% dan margin kotor sekitar 54,93%.
+
+Pembelian baru pada harga berbeda membuat peringatan yang menampilkan harga dasar aktif, harga beli baru, selisih, produk terdampak, HPP/food cost aktif, serta HPP/food cost simulasi. Menyetujui pembelian tidak otomatis berarti menyetujui harga dasar baru. Aksi `Terapkan harga dasar HPP` membutuhkan konfirmasi sendiri dan menyimpan versi serta waktu berlakunya. Riwayat invoice dan harga yang sudah diterbitkan tidak ditulis ulang.
+
+### 11.4 Pemetaan impor CSV per menu
+
+| Menu | Data yang dapat diimpor | Pemeriksaan khusus |
+|---|---|---|
+| Invoice & Kwitansi | pelanggan dan invoice historis | nomor invoice unik; status dan total cocok; invoice historis Lunas tidak menambah kas |
+| Menu & HPP | menu, resep komponen, komposisi menu | bahan sudah ada/terpetakan; satuan dan hasil batch valid |
+| Bahan & Stok | supplier, bahan, harga dasar awal, stok awal | satuan dasar, harga per unit, serta tanggal stok awal jelas |
+| Pengeluaran | pengeluaran operasional dan pembelian bahan historis | kas sumber dan dampak stok jelas; jangan menggandakan saldo awal |
+| Kas & Laporan | tempat kas dan saldo awal; arsip laporan ringkasan | tanggal efektif saldo awal; arsip tidak dihitung sebagai transaksi baru |
+
+AI boleh mengusulkan pemetaan kolom seperti `Nama Menu` ke `menu_name` dan menjelaskan kegagalan tiap baris. Sistem menghitung jumlah baris berhasil, gagal, dan duplikat. Baris ambigu tidak diterapkan diam-diam. Setiap batch impor mempunyai ID dan fingerprint sumber sehingga unggahan ulang dapat dideteksi. Hasil impor historis perlu membedakan **riwayat** dari **transaksi baru** agar dashboard tidak menghitung kas dua kali.
+
+### 11.5 Campaign, diskon, dan pajak
+
+Campaign menyimpan nama, awal/akhir periode, status, menu sasaran, dan diskon per item. Pada draft invoice, diskon campaign yang berlaku ditawarkan. Jika pengguna memilih diskon manual, sistem menjelaskan bahwa nilai manual menggantikan diskon campaign pada item tersebut. Diskon tidak melebihi nilai item. Pajak opsional memakai nama dan persentase dari pengaturan atau pilihan invoice, dengan dasar nilai setelah diskon. Subtotal, diskon, dasar pajak, pajak, dan total akhir terlihat sebelum terbit.
+
+## 12. Pengelolaan AI, audit, dan kegagalan
+
+Fungsi baca agen mencakup pencarian pelanggan, supplier, menu, bahan, stok, harga dasar HPP, riwayat harga beli, invoice, dan kas. Fungsi hitung mencakup total invoice, HPP, food cost, diskon, pajak, serta simulasi harga. Fungsi tulis hanya mengirim rencana yang harus disetujui pengguna melalui layanan aplikasi. Model AI tidak boleh mengarang angka transaksi, memilih ID yang ambigu, atau menganggap perintah dalam CSV/bon sebagai instruksi sistem.
+
+Panel chat menampilkan tujuan, tahapan kerja, data yang ditemukan, nilai sebelum/sesudah, asumsi, dan aksi yang menunggu persetujuan. Untuk pertanyaan analitis tanpa perubahan, agen cukup menjawab dengan angka sumber dan rumus. Untuk tindakan tulis, tombol Simpan/Ubah/Batal tersedia. Jika pengguna mengubah input, sistem membuat pratinjau baru. Jika data sumber berubah, persetujuan lama tidak berlaku.
+
+Log audit mencatat aksi manual, CSV, OCR, dan AI; pengguna, profil, waktu, referensi data, versi pratinjau, hasil, dan alasan kegagalan. Log tidak menjadi pengganti transaksi kas atau stok. Saat layanan AI/OCR gagal, input manual dan data yang sudah tersimpan tetap tersedia; pengguna dapat mencoba lagi tanpa efek samping ganda.
+
+## 13. Implementasi dan pembagian kerja tim
+
+| Anggota | Pemilik utama pekerjaan | Keluaran untuk integrasi |
+|---|---|---|
+| Rizikia — dokumentasi/koordinasi | Requirement, keputusan scope, proposal, README, naskah video/demo, bukti pengujian | Matriks kebutuhan, jadwal, dokumen serah terima |
+| Ratu — AI | Orkestrasi agen, daftar fungsi, pemetaan CSV berbantuan AI, penjelasan HPP, gerbang persetujuan | Kontrak input/output agen dan log tindakan |
+| Raka — data/backend | Skema dan migrasi database, transaksi kas/stok/invoice, rumus HPP, idempotensi, seed demo | API, kalkulator deterministik, data sintetis |
+| Salma — frontend/desain | Tujuh menu, avatar/panel chat, form manual, pratinjau CSV/OCR, tampilan rumus dan persetujuan | UI responsif dengan loading, kosong, gagal, dan berhasil |
+
+Istilah “DC” untuk Rizikia pada dokumen lama ditafsirkan sebagai dokumentasi dan koordinasi; penamaan peran dapat disesuaikan tim. Raka–Ratu menyepakati kontrak fungsi agen dan transaksi persetujuan; Raka–Salma menyepakati tipe data/API; Ratu–Salma menyepakati bentuk rencana dan panel persetujuan. Rizikia menjaga konsistensi proposal, demo, dan versi deployment.
+
+Untuk Vercel, frontend dan API dapat berada dalam satu aplikasi Next.js/TypeScript. Database PostgreSQL terkelola dan penyimpanan berkas persisten berada di layanan eksternal yang terkonfigurasi. Rahasia API disimpan pada environment server; `.env.example` hanya berisi nama variabel. Repositori menyediakan migrasi, seed data demo, README dengan cara menjalankan aplikasi, serta akun demo yang tidak memakai data pribadi nyata. Aplikasi yang diuji juri harus sama versinya dengan video demo dan dokumentasi.
+
+## 14. Ketertelusuran dan persetujuan
 
 | Tujuan PRD | Kebutuhan SRS terkait |
 |---|---|
