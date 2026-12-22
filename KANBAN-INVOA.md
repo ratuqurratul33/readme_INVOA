@@ -1,10 +1,21 @@
 # Kanban INVOA Agent
 
-**Status** Revisi target 100%, menunggu persetujuan Ratu sebelum 14 kartu diberikan untuk Backlog GitHub.
+**Status** Pembagian deployment disetujui. Revisi berikutnya memakai studi kasus Mochi Hipud dan stack dari README. Kartu GitHub mengikuti perubahan ini saat diselaraskan.
 
 Repo tujuan [readme_INVOA](https://github.com/ratuqurratul33/readme_INVOA). Acuan [PRD](PRD-INVOA-AGENT.md) dan [SRS](SRS-INVOA-AGENT.md).
 
 **Kolom board** Backlog → Siap Dikerjakan → Dikerjakan → Review & Uji → Selesai. Tandai kartu terhambat dan cantumkan kartu yang perlu selesai dulu. Semua kartu mulai di Backlog sampai PIC mengonfirmasi statusnya.
+
+## Siapa mengerjakan apa
+
+| PIC | Pekerjaan yang dimiliki | Hasil yang diserahkan | Kartu |
+|---|---|---|---|
+| **Ratu** | Memimpin tim, menetapkan prioritas dan kontrak, membangun tool calling serta panel persetujuan, menerima hasil uji, menyetujui rilis Vercel, dan merakit dokumen lomba. | Daftar keputusan, panel agen siap dipasang oleh Raka, catatan uji dan persetujuan rilis Vercel, proposal, README final, surat, dan video. | 1, 6, 10, 14 |
+| **Rizkia** | Membangun API bisnis dan keamanan server. Memvalidasi sesi, persetujuan dan transaksi kas/stok. Menangani invoice, pembayaran, PDF, campaign, diskon dan pajak. | Endpoint siap dipakai Raka, contoh sukses dan gagal, serta bukti transaksi dan persetujuan. | 4, 7, 12 |
+| **Salma** | Mendesain dan mengimplementasikan tampilan tujuh menu, form, pratinjau unggahan, dan komponen responsif. Mereview hasil integrasi dari sisi UI/UX. Mengelola deployment Vercel serta membuat poster dan QR. | Halaman frontend dengan data contoh, implementasi status UI, dokumentasi props atau input/output komponen, URL Vercel, dan poster final. | 3, 9, 13 |
+| **Raka** | Menangani skema, seed, kalkulator, OCR/CSV, dan integrasi tujuh menu ke API dan panel agen. | Aplikasi terintegrasi, angka pembanding, langkah migrasi dan reset data demo untuk Salma. | 2, 5, 8, 11 |
+
+**Contoh serah terima Pengeluaran.** Salma membuat form dan tampilan hasil. Rizkia menyediakan endpoint draft dan persetujuan. Raka menghubungkan form ke endpoint dan menyegarkan saldo serta stok setelah berhasil. Ratu menyediakan panel agen yang dapat membuat draft pembelian melalui API yang sama. Salma mereview tampilannya dan Ratu menerima hasil alur.
 
 ## Target internal 31 Desember 2026, 23.59 WIB
 
@@ -19,17 +30,17 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 
 | Tanggal | Ratu | Rizkia | Salma | Raka |
 |---|---|---|---|---|
-| 22–24 Des | Kunci cakupan, payload tool dan skenario uji | Kontrak API, sesi, aturan transaksi dan stok | Rancang tujuh menu, komponen, pratinjau unggahan | Migrasi, seed, preview dan contoh CSV/bon |
-| 25–26 Des | Tool baca/hitung, draft dan panel persetujuan | API pembelian, persetujuan, data master dan audit | Bangun layar inti dan komponen impor bersama | Kalkulator HPP, parser CSV dan integrasi OCR |
-| 27–28 Des | Hubungkan draft invoice/pengeluaran dan pemetaan CSV berbantuan AI | Invoice, pembayaran, kwitansi, transaksi tunai dan laporan kas | Hubungkan layar inti dan pratinjau CSV/OCR | Hubungkan CSV semua menu dan OCR ke kontrak impor/pembelian |
-| 29 Des | Uji tool calling, revisi, pembatalan dan persetujuan | Selesaikan PDF, campaign/diskon dan pajak. Jalankan uji transaksi | Sambungkan seluruh menu, form dan panel agen | Gabungkan modul, deploy kandidat rilis dan cocokkan hasil seed |
-| 30–31 Des | Pimpin uji seluruh cakupan, tutup temuan, dan catat versi rilis | Perbaiki temuan transaksi, persetujuan dan keamanan | Perbaiki temuan UI dan responsif | Deploy versi final dan uji URL publik dari browser baru |
-| 1–3 Jan | Proposal, README, surat dan rekam video satu take | Serahkan bukti transaksi dan pengujian | Buat poster serta QR preview tanpa login | Serahkan bukti deployment dan bantu latihan demo |
+| 22–24 Des | Kunci cakupan, payload tool dan skenario uji | Kontrak API, sesi, aturan transaksi dan stok | Rancang tujuh menu dan siapkan preview Vercel | Migrasi, seed dan contoh CSV/bon |
+| 25–26 Des | Bangun tool baca/hitung, draft dan panel persetujuan | API pembelian, persetujuan, data master dan audit | Serahkan tampilan Pengeluaran, Menu & HPP, Invoice, dan Dashboard dengan data contoh | Kalkulator HPP, parser CSV, OCR dan integrasi Pengeluaran serta Menu & HPP ketika API siap |
+| 27–28 Des | Hubungkan draft invoice/pengeluaran, pemetaan AI untuk CSV, dan serahkan panel agen | Invoice, pembayaran, kwitansi, transaksi tunai dan laporan kas | Serahkan Bahan & Stok, Kas & Laporan, Campaign & Diskon, dan komponen pratinjau unggahan | Integrasikan Invoice, Dashboard dan panel agen. Hubungkan CSV seluruh menu dan OCR ke alur persetujuan |
+| 29 Des | Uji tool calling, revisi, pembatalan dan persetujuan | Selesaikan PDF, campaign/diskon dan pajak. Jalankan uji transaksi | Deploy kandidat dan review tampilan tujuh menu | Tuntaskan integrasi dan serahkan commit kandidat serta langkah setup ke Salma |
+| 30–31 Des | Pimpin uji seluruh cakupan, verifikasi URL dan setujui versi rilis | Perbaiki temuan transaksi, persetujuan dan keamanan | Perbaiki UI, deploy final dan cek log deployment | Perbaiki integrasi serta verifikasi seed dan angka demo |
+| 1–3 Jan | Proposal, README, surat dan rekam video satu take | Serahkan bukti transaksi dan pengujian | Buat poster serta QR preview tanpa login | Serahkan bukti data dan integrasi serta bantu latihan demo |
 | 4–6 Jan | Registrasi paling lambat 4 Jan 23.59 WIB, finalisasi berkas 5 Jan, submit sebelum 6 Jan 23.59 WIB | Uji regresi | Finalisasi poster/QR dan cek UI | Cek URL, repo, seed, dan dukung rekaman demo |
 
-**Dependensi utama.** Ratu/Rizkia/Salma/Raka menyepakati payload pada kartu 1. Skema dan seed (2) menopang API dan kalkulator (4, 5, 7). Panel agen (6) perlu kontrak dan kemudian API/kalkulator nyata. Integrasi layar (8) menyusul API (4, 5, 7). Deployment dan uji akhir (9, 10) memerlukan modul gabungan. Setiap PIC memberi bukti uji dan bahan dokumentasi kepada Ratu.
+**Dependensi utama.** Tim menyepakati payload di kartu 1. Skema dan seed (2) menopang API dan kalkulator (4, 5, 7). Salma menyerahkan UI dari kartu 3 secara bertahap pada 26 dan 28 Desember. Raka mulai kartu 8 begitu pasangan halaman dan API siap. Kartu 8 juga memakai panel Ratu (6), alur OCR/CSV (11), dan PDF/campaign (12). Kandidat rilis (9) dan uji penerimaan (10) memakai modul gabungan. Setiap PIC memberikan bukti uji ke Ratu.
 
-**Risiko jadwal.** OCR, CSV lima jenis data, PDF, campaign dan tujuh menu berjalan paralel. Gunakan ulang pratinjau impor, persetujuan, dan layanan transaksi. Jika pada 28 Desember ada modul tanpa integrasi yang bisa diuji, Ratu mencatat pemilik, langkah pemulihan dan waktu uji ulang. Status 100% hanya dicatat setelah seluruh cakupan lulus.
+**Risiko jadwal.** OCR/CSV dan integrasi UI bertemu pada 28–29 Desember. Raka menyerahkan commit kandidat, kebutuhan variabel lingkungan, serta langkah migrasi dan seed kepada Salma. Salma menjalankan deployment dan Ratu memeriksa URL serta menyetujui rilis. Serah terima bertahap membuat Raka bisa menguji per fitur sejak 26 Desember. Jika halaman, endpoint, atau panel tertahan, Raka mencatat modul yang terhambat dan Ratu menindaklanjuti PIC yang menyediakannya. Status 100% hanya dicatat setelah seluruh cakupan lulus.
 
 ## Checklist Ratu sebagai ketua
 
@@ -45,7 +56,7 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 
 - [ ] Minta tiap PIC memperbarui tiga hal di kartu setiap hari: hasil terakhir, pekerjaan berikutnya, dan hambatan beserta orang yang dibutuhkan.
 - [ ] Jika kartu terhambat, catat keputusan yang diperlukan dan pemiliknya. Ratu mengatur pengganti sementara, misalnya frontend memakai contoh respons yang sudah disepakati.
-- [ ] Cek serah terima 24 Des (kontrak dan preview), 26 Des (pembelian dan kalkulator), 28 Des (integrasi unggahan dan alur transaksi), 29 Des (kandidat lengkap), dan 31 Des (uji rilis di deployment).
+- [ ] Cek serah terima 24 Des (kontrak dan preview), 26 Des (API pembelian, kalkulator, empat tampilan inti), 28 Des (tiga tampilan pendukung, panel agen, API invoice, OCR/CSV), 29 Des (kandidat lengkap), dan 31 Des (uji rilis).
 - [ ] Sebelum memindahkan kartu ke Selesai, cek link PR, hasil uji, dan penerimaan oleh orang yang memakai keluaran tersebut. Catat bug tersisa dalam kartu tersendiri.
 
 ## Pembagian teknis dan checklist per PIC
@@ -56,7 +67,7 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 - [ ] Jalankan alur agen dari satu instruksi pembelian. Agen mencari bahan, mengklarifikasi jika ada beberapa kandidat, menyusun draft, dan menampilkan hasil tool serta langkah berikutnya.
 - [ ] Buat panel dengan status memuat, menunggu persetujuan, berhasil dan gagal. Tampilkan kuantitas, dampak kas/stok, HPP aktif dan simulasi saat relevan. Simpan memanggil API Rizkia, Ubah membuat pratinjau baru, Batal menutup rencana.
 - [ ] Uji kondisi bahan ambigu, model gagal, dan rencana kedaluwarsa. Catat pesan dan tindakan pemulihan yang dilihat pengguna.
-- [ ] Siapkan README dan draf proposal berdasarkan arsitektur yang sudah berjalan. Minta Rizkia mengirim bukti transaksi, Salma tangkapan layar, dan Raka perintah instalasi serta URL.
+- [ ] Siapkan README dan draf proposal berdasarkan arsitektur yang sudah berjalan. Minta Rizkia mengirim bukti transaksi, Salma tangkapan layar, dan Raka langkah instalasi dan Salma URL rilis.
 
 **Serah terima ke Salma dan Rizkia.** Komponen panel yang siap dipasang, contoh payload tool dan draft, serta rekaman alur persetujuan. Rizkia mengecek integrasi API. Salma mengecek pola visual dan perilaku panel pada ponsel.
 
@@ -73,22 +84,24 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 ### Salma — desain dan frontend aplikasi
 
 - [ ] Tetapkan navigasi dan komponen bersama untuk tombol, form, status, format rupiah dan pesan gagal. Sediakan tempat panel agen pada layout aplikasi.
-- [ ] Sambungkan Pengeluaran dengan form pembelian dan status transaksi. Sambungkan Menu & HPP dengan rincian resep, harga dasar aktif, harga beli terakhir dan simulasi.
-- [ ] Sambungkan Invoice dan Dashboard, serta lengkapi Bahan & Stok, Kas & Laporan, dan Campaign & Diskon. Pasang pratinjau CSV/OCR dan panel agen sesuai menu terkait.
-- [ ] Uji tujuh layar dengan data demo pada desktop dan ponsel. Cek loading, data kosong, input salah, klik ganda, retry, serta tampilan setelah transaksi berhasil.
+- [ ] Siapkan halaman Pengeluaran, Menu & HPP, Invoice, dan Dashboard dengan contoh data yang mengikuti kontrak, lalu serahkan ke Raka paling lambat 26 Desember.
+- [ ] Siapkan halaman Bahan & Stok, Kas & Laporan, serta Campaign & Diskon dan komponen pratinjau CSV/OCR. Serahkan ke Raka paling lambat 28 Desember.
+- [ ] Review tujuh layar setelah Raka menyambungkan API. Periksa responsif, loading, data kosong, input salah, error, retry, dan status setelah transaksi berhasil.
 - [ ] Simpan tangkapan layar sebagai bukti untuk Ratu dan bahan poster. Pada Januari, cek QR langsung membuka preview publik tanpa login.
 
-**Serah terima ke Ratu.** Tujuh layar yang bisa diuji dari preview, komponen bersama dan tangkapan layar. Ratu menjalankan skenario dari sudut pandang pemilik kedai.
+**Serah terima ke Raka.** Tujuh halaman siap integrasi, contoh data, props atau input/output komponen, dan acuan tampilan. **Serah terima ke Ratu.** Hasil review visual, tangkapan layar, poster, dan QR.
 
-### Raka — data, kalkulator, integrasi dan deployment
+### Raka — data, kalkulator dan integrasi
 
-- [ ] Sepakati skema bersama Rizkia untuk profil, bahan/harga, resep, kas, stok, invoice, pembayaran, kwitansi dan audit. Siapkan migrasi dan seed Kedai Kopi Senja yang dapat dijalankan ulang di lingkungan demo.
+- [ ] Sepakati skema bersama Rizkia untuk profil, bahan/harga, resep, kas, stok, invoice, pembayaran, kwitansi dan audit. Siapkan migrasi dan seed Mochi Hipud yang dapat dijalankan ulang di lingkungan demo.
 - [ ] Sediakan kalkulator server yang mengembalikan rincian bahan, biaya per satuan, HPP per porsi dan food cost aktif serta simulasi. Catat aturan satuan/pembulatan dan sertakan hitungan manual pembanding.
-- [ ] Siapkan preview Vercel dan database demo, dokumentasikan nama variabel lingkungan dan langkah migrasi/seed. Uji akses dan alur inti dari browser baru.
+- [ ] Siapkan database demo dan dokumentasikan nama variabel lingkungan serta langkah migrasi/seed. Serahkan konfigurasi dan commit kandidat ke Salma untuk deployment.
 - [ ] Siapkan dataset cadangan atau prosedur reset untuk latihan supaya percobaan sebelumnya bisa dipulihkan. Catat versi deployment yang lolos uji.
 - [ ] Sebelum kandidat rilis 29 Desember, sambungkan OCR ke draft pembelian dan CSV ke pratinjau pelanggan, bahan/stok, menu/resep, invoice, dan pengeluaran. Koordinasikan payload dengan Salma, pemetaan AI dengan Ratu, dan penyimpanan dengan Rizkia.
+- [ ] Sambungkan tujuh halaman Salma ke endpoint Rizkia dan pasang panel agen dari Ratu. Tangani loading dan gagal, tampilkan pesan dari server, dan segarkan data setelah aksi berhasil.
+- [ ] Minta Salma mereview tampilan dan responsivitas. Minta Ratu menerima hasil perjalanan pengguna, panel agen, dan persetujuan.
 
-**Serah terima ke Rizkia dan Ratu.** Skema, seed, kontrak kalkulator, hitungan pembanding, URL preview dan langkah menjalankan ulang demo.
+**Serah terima ke Rizkia dan Ratu.** Skema, seed, kontrak kalkulator, hitungan pembanding dan langkah menjalankan ulang demo.
 
 ## Kontrak yang dikunci bersama
 
@@ -97,7 +110,7 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 | Kalkulator HPP | Raka → Rizkia, Ratu, Salma | ID menu, harga simulasi, satuan dan rincian biaya. Respons memisahkan HPP dan food cost aktif dari simulasi. |
 | Draft dan persetujuan | Rizkia → Ratu, Salma | ID dan versi rencana, ringkasan dampak, aksi Simpan/Ubah/Batal, status dan error. Identitas pemilik diambil dari sesi server. |
 | Invoice dan dashboard | Rizkia → Salma | Total, status invoice, referensi kwitansi, saldo kas dan ringkasan. Tentukan kapan UI memuat ulang setelah mutasi. |
-| Preview dan seed | Raka → seluruh tim | URL, versi, cara masuk akun demo, keadaan awal, cara reset dan bukti hasil smoke test. |
+| Deployment dan seed | Raka → Salma → Ratu | Raka menyerahkan commit, kebutuhan env dan instruksi seed. Salma menjalankan deploy dan mencatat URL, versi, serta hasil cek awal. Ratu menguji akses dan menyetujui rilis. |
 
 ## Checklist penerimaan 31 Desember
 
@@ -113,31 +126,34 @@ Gunakan satu seed yang disepakati. Contoh pembanding awal untuk divalidasi tim a
 - [ ] **Ratu dan Rizkia** menguji draft invoice/pengeluaran lewat agen, revisi, draft kedaluwarsa, pembatalan, klik ulang dan persetujuan harga dasar serta harga jual yang sesuai tindakan.
 - [ ] **Ratu** menautkan PR, bukti uji dan versi deployment ke kartu milestone. Jika ada skenario wajib gagal, catat tiket perbaikan, PIC, dan waktu uji ulang.
 
-## Draf 14 kartu untuk ditinjau sebelum masuk GitHub
+## 14 kartu Backlog GitHub
 
 ### 1. Kontrak alur demo dan koordinasi
 
 **PIC** Ratu · **Target** 23 Des 2026 (WIB)
 
-Kunci skenario Kedai Kopi Senja. sepakati payload tool, draft, persetujuan dan respons error bersama Rizkia, Raka dan Salma. Catat dependensi dan pemilik keputusan waktu pengurangan stok invoice.
+Kunci skenario Mochi Hipud. Catat sumber kalkulator dan website menu, serta data sintetis yang diperlukan. Sepakati payload tool, draft, persetujuan dan respons error bersama Rizkia, Raka dan Salma. Catat dependensi dan pemilik keputusan waktu pengurangan stok invoice.
 
 - [ ] Semua PIC dapat mulai dari contoh payload yang sama.
 
-### 2. Database, seed, dan preview Vercel
+### 2. Database, seed, dan serah terima konfigurasi
 
 **PIC** Raka · **Target** 24 Des 2026 (WIB)
 
-Siapkan migrasi PostgreSQL dan seed pelanggan, gula, resep, menu dan kas. Siapkan env server dan deployment preview.
+Siapkan migrasi Supabase PostgreSQL dan seed Mochi Hipud yang berisi pelanggan, bahan, resep, menu mochi dan kas sintetis. Dokumentasikan kebutuhan variabel lingkungan dan serahkan langkah migrasi serta seed ke Salma. Salma menyiapkan preview di kartu 9.
 
-- [ ] Seed bisa diulang dan preview dapat membaca dataset sintetis.
+- [ ] Seed bisa diulang. Salma menerima kebutuhan variabel lingkungan dan langkah setup, tanpa nilai rahasia di repo.
 
-### 3. Desain layar inti dan komponen bersama
+### 3. Desain dan implementasi tampilan tujuh menu
 
 **PIC** Salma · **Target** 24 Des 2026 (WIB)
 
-Buat layout responsif, navigasi, form dan pola status untuk Dashboard, Pengeluaran, Menu & HPP, Invoice. Beri Ratu komponen visual panel agen.
+Buat layout responsif, navigasi, form, tabel dan status UI untuk tujuh menu. Siapkan komponen pratinjau unggahan dan ruang untuk panel agen. Tanggal 24 Desember berlaku untuk rancangan, dilanjutkan penyerahan tampilan secara bertahap.
 
-- [ ] Layar dapat dinavigasi dan pola UI disepakati.
+- [ ] Rancangan tujuh menu tersedia pada 24 Desember.
+- [ ] Empat halaman inti dan data contoh diserahkan ke Raka pada 26 Desember.
+- [ ] Tiga halaman pendukung dan komponen unggahan diserahkan pada 28 Desember.
+- [ ] Salma mereview tampilan desktop dan ponsel setelah integrasi Raka.
 
 ### 4. API pembelian dan persetujuan server
 
@@ -171,27 +187,33 @@ Sediakan terbit invoice, konfirmasi pembayaran penuh, referensi kwitansi dan rin
 
 - [ ] Invoice belum dibayar tidak menambah kas. pembayaran menambah kas sekali dan menghasilkan bukti bayar terpisah.
 
-### 8. Sambungkan tujuh menu ke API
+### 8. Integrasikan tujuh menu dengan API dan panel agen
 
-**PIC** Salma · **Target** 29 Des 2026 (WIB)
+**PIC** Raka · **Target** 29 Des 2026 (WIB)
 
-Integrasikan tujuh menu dan panel agen. Lengkapi form, pratinjau CSV/OCR, HPP aktif/simulasi, invoice, laporan kas dan campaign. Sertakan loading, error dan konfirmasi.
+Ambil halaman dan komponen Salma, endpoint Rizkia, dan panel agen Ratu. Dahulukan Pengeluaran, Menu & HPP, Invoice dan Dashboard. Lanjutkan Bahan & Stok, Kas & Laporan, serta Campaign & Diskon. Hubungkan form manual, pratinjau OCR/CSV, campaign/pajak, dan unduhan PDF. Segarkan data terkait setelah transaksi berhasil.
 
-- [ ] Tujuh menu memakai API nyata dan aksi utama bisa dipakai pada ponsel.
+- [ ] Ketujuh menu memakai API nyata dan hasil transaksi konsisten setelah refresh.
+- [ ] Pembelian, stok, simulasi HPP, pembayaran, campaign/pajak dan PDF berfungsi dari layar terkait.
+- [ ] OCR/CSV menampilkan hasil, kesalahan, dan konfirmasi.
+- [ ] Panel agen bisa dibuka dari tiap menu dan alur persetujuan berjalan melalui endpoint Rizkia.
+- [ ] Salma mereview visual dan responsivitas. Ratu menguji alur sebagai pemilik kedai dan menerima hasil.
 
-### 9. Integrasi dan validasi deployment
+### 9. Deployment Vercel dan verifikasi URL publik
 
-**PIC** Raka · **Target** 30 Des 2026 (WIB)
+**PIC** Salma · **Co-PIC verifikasi rilis** Ratu · **Target** kandidat 29 Des, validasi 30 Des, rilis 31 Des 2026 (WIB)
 
-Deploy versi gabungan. uji dari browser baru dengan seed demo. Cek env, migrasi, akses akun, angka kas/stok/HPP dan jalur pembayaran.
+Salma mulai menyiapkan preview Vercel pada 22–24 Desember. Setelah Raka menyerahkan commit kandidat, nama variabel lingkungan, dan instruksi migrasi/seed, Salma men-deploy kandidat dan versi final serta memeriksa build dan log. Ratu memeriksa akses publik dari browser baru, menguji akun demo, mencatat versi, dan menyetujui rilis setelah kartu 10 lulus.
 
-- [ ] URL publik terbuka dan hasil smoke test tercatat.
+- [ ] Salma mencatat URL, commit, dan hasil pemeriksaan build serta akses awal.
+- [ ] Ratu memverifikasi akun demo dan dua alur inti dari browser baru.
+- [ ] Salma men-deploy versi final dan Ratu mencatat persetujuan setelah uji penerimaan.
 
 ### 10. Uji dan kunci milestone aplikasi 100%
 
 **PIC** Ratu · **Target** 31 Des 2026 (WIB)
 
-Jalankan checklist penerimaan seluruh cakupan dan dokumentasikan hasil per modul. Koordinasikan perbaikan dengan PIC dan catat versi deployment yang diterima.
+Jalankan checklist penerimaan seluruh cakupan dan dokumentasikan hasil per modul. Koordinasikan perbaikan dengan PIC. Ratu memeriksa deployment yang disiapkan Salma, menyetujui rilis setelah uji lulus, dan mencatat URL serta versi final.
 
 - [ ] Seluruh checklist penerimaan lulus di URL publik dan versi rilis tercatat.
 
