@@ -4,10 +4,10 @@
 
 ## Identitas dan status
 
-- **Versi:** 1.1, disusun dari [PRD INVOA AGENT](PRD-INVOA-AGENT.md) yang dinyatakan telah disetujui pengguna.
-- **Cakupan:** rilis lomba aplikasi web responsif untuk kedai kopi kecil, di-deploy ke Vercel.
+- **Versi:** 1.2, disusun dari revisi studi kasus Mochi Hipud pada [PRD INVOA AGENT](PRD-INVOA-AGENT.md).
+- **Cakupan:** rilis lomba aplikasi web responsif untuk studi kasus Mochi Hipud, di-deploy ke Vercel.
 - **Status SRS:** siap ditinjau Business Owner dan Technical Lead; persetujuan SRS belum dicatat.
-- **Dokumen turunan:** FRS dan NFR masih versi lama di folder kerja dan perlu diselaraskan setelah SRS disetujui; keduanya belum diterbitkan bersama SRS ini di repo.
+- **Dokumen turunan:** [FRS](FRS-INVOA-AGENT.md) dan [NFR](NFR-INVOA-AGENT.md) telah diselaraskan untuk review.
 
 ## 1. Tujuan dan batas sistem
 
@@ -26,7 +26,21 @@ Pemilik → UI web Next.js → layanan aplikasi/API → PostgreSQL terkelola
                                          └→ fungsi baca/hitung dan draft aksi yang diizinkan
 ```
 
-Semua penulisan dilakukan melalui layanan aplikasi yang memvalidasi identitas, profil, input, dan status transaksi. Fungsi manual, AI, CSV, dan OCR menggunakan aturan bisnis yang sama. Penyimpanan persisten berada di database terkelola; tidak mengandalkan filesystem sementara Vercel. Pilihan penyedia database, OCR, model AI, autentikasi, serta versi pustaka diputuskan Technical Lead.
+Semua penulisan dilakukan melalui layanan aplikasi yang memvalidasi identitas, profil, input, dan status transaksi. Fungsi manual, AI, CSV, dan OCR menggunakan aturan bisnis yang sama. Penyimpanan persisten berada di database terkelola; tidak mengandalkan filesystem sementara Vercel. Stack awal menggunakan Next.js App Router, TypeScript, Tailwind CSS, Vercel, dan Supabase untuk PostgreSQL, Auth, serta Storage. Penyedia dan model AI dipilih setelah uji tool calling, ekstraksi bon, latensi, dan kuota dengan data sintetis.
+
+### 2.1 Asal data Mochi Hipud
+
+Kalkulator menu dan website menu yang disebutkan tim menjadi referensi terpisah. Tim mencatat kolom katalog yang tersedia, memeriksa rumus dan satuan pada kalkulator, lalu memetakan data ke menu, bahan, resep, hasil batch, kemasan, dan harga jual. Aset atau tautan belum tersedia di workspace. Rilis demo dapat berjalan dengan seed sintetis, termasuk contoh CSV dan bon sintetis, sambil menunggu pemeriksaan aset. Impor memakai pratinjau dan persetujuan pemilik.
+
+### 2.2 Batas komponen dan deployment
+
+| Komponen | Implementasi awal |
+|---|---|
+| UI dan API | Next.js App Router, TypeScript dan Tailwind CSS. Route Handlers memakai runtime Node.js untuk API bisnis, panggilan model, CSV dan PDF. |
+| Data dan sesi | Supabase PostgreSQL, Auth, dan Storage. API memeriksa sesi dan profil pada setiap operasi data. Berkas bon disimpan pada bucket privat bila persisten diperlukan. |
+| Transaksi | Operasi yang mengubah beberapa tabel dijalankan dalam satu transaksi database, misalnya lewat fungsi PostgreSQL yang dipanggil server. Gunakan kunci unik untuk mencegah mutasi ganda dan validasi ulang versi rencana saat persetujuan. |
+| Agent dan OCR | Adapter model di server menyediakan tool baca, hitung, dan buat draft. OCR/vision mengembalikan draft terstruktur. Kalkulator HPP dan total invoice berjalan deterministik di aplikasi. |
+| Hosting | Satu deployment Next.js di Vercel. Preview dan rilis memakai konfigurasi database yang dipisahkan. Landing preview untuk QR dapat dibuka tanpa login, sementara aksi tulis memakai sesi akun demo. |
 
 ## 3. Aktor dan hak akses
 
@@ -38,7 +52,7 @@ Semua penulisan dilakukan melalui layanan aplikasi yang memvalidasi identitas, p
 | Layanan model AI | Membantu pemahaman perintah dan penjelasan berdasarkan konteks yang diberikan server |
 | Penyedia hosting/database | Menjalankan aplikasi dan menyimpan data; bukan pengguna bisnis |
 
-Satu akun demo pemilik dan satu profil usaha aktif cukup untuk rilis lomba. Semua entitas usaha tetap memiliki `profile_id` agar data tidak tercampur saat produk berkembang.
+Rilis lomba menyediakan satu profil usaha sintetis Mochi Hipud dan satu akun demo pemilik. Semua entitas usaha tetap memiliki `profile_id` agar data tidak tercampur saat produk berkembang.
 
 ## 4. Navigasi dan modul
 
@@ -217,14 +231,14 @@ Log audit mencatat aksi manual, CSV, OCR, dan AI; pengguna, profil, waktu, refer
 
 | Anggota | Pemilik utama pekerjaan | Keluaran untuk integrasi |
 |---|---|---|
-| Rizikia — dokumentasi/koordinasi | Requirement, keputusan scope, proposal, README, naskah video/demo, bukti pengujian | Matriks kebutuhan, jadwal, dokumen serah terima |
-| Ratu — AI | Orkestrasi agen, daftar fungsi, pemetaan CSV berbantuan AI, penjelasan HPP, gerbang persetujuan | Kontrak input/output agen dan log tindakan |
-| Raka — data/backend | Skema dan migrasi database, transaksi kas/stok/invoice, rumus HPP, idempotensi, seed demo | API, kalkulator deterministik, data sintetis |
-| Salma — frontend/desain | Tujuh menu, avatar/panel chat, form manual, pratinjau CSV/OCR, tampilan rumus dan persetujuan | UI responsif dengan loading, kosong, gagal, dan berhasil |
+| Ratu | Koordinasi, dokumentasi, AI Agent, panel agen, dan persetujuan rilis | Kontrak tool, panel persetujuan, hasil uji dan checklist submission |
+| Rizkia | API bisnis, keamanan, transaksi, audit, invoice dan kwitansi | Endpoint terotorisasi, kode error, dan bukti uji konsistensi |
+| Salma | Desain dan implementasi tampilan, deployment Vercel, poster/QR | Komponen dan halaman, URL Vercel, versi deployment dan bukti build |
+| Raka | Skema, seed, kalkulator, OCR/CSV, dan integrasi tujuh menu | Migrasi, angka pembanding, aplikasi terintegrasi, dan instruksi setup |
 
-Istilah “DC” untuk Rizikia pada dokumen lama ditafsirkan sebagai dokumentasi dan koordinasi; penamaan peran dapat disesuaikan tim. Raka–Ratu menyepakati kontrak fungsi agen dan transaksi persetujuan; Raka–Salma menyepakati tipe data/API; Ratu–Salma menyepakati bentuk rencana dan panel persetujuan. Rizikia menjaga konsistensi proposal, demo, dan versi deployment.
+Salma menyerahkan halaman ke Raka secara bertahap. Rizkia menyerahkan API dan Ratu menyerahkan panel agen. Raka menyiapkan commit kandidat, migrasi, dan seed. Salma menjalankan deployment dan Ratu memverifikasi hasil sebelum menyetujui rilis.
 
-Untuk Vercel, frontend dan API dapat berada dalam satu aplikasi Next.js/TypeScript. Database PostgreSQL terkelola dan penyimpanan berkas persisten berada di layanan eksternal yang terkonfigurasi. Rahasia API disimpan pada environment server; `.env.example` hanya berisi nama variabel. Repositori menyediakan migrasi, seed data demo, README dengan cara menjalankan aplikasi, serta akun demo yang tidak memakai data pribadi nyata. Aplikasi yang diuji juri harus sama versinya dengan video demo dan dokumentasi.
+Frontend dan API berada dalam satu aplikasi Next.js/TypeScript di Vercel. Prosedur setup, environment, migrasi, seed, dan deployment ada di [README](README.md). Versi aplikasi yang diuji juri dicatat bersama video demo dan dokumentasi.
 
 ## 14. Ketertelusuran dan persetujuan
 

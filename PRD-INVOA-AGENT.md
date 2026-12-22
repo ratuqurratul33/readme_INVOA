@@ -2,19 +2,19 @@
 
 ## Status dan persetujuan
 
-**Status:** Draf lengkap untuk persetujuan akhir Business Owner. Keputusan produk yang diberikan pengguna sudah diterapkan pada seluruh isi dokumen. Persetujuan formal Business Owner belum dicatat.
+**Status:** Draf revisi studi kasus Mochi Hipud untuk ditinjau tim.
 
 ## 1. Masalah
 
 Pemilik UMKM makanan dan minuman kecil sering mencatat invoice, pembayaran, pengeluaran, stok, dan harga menu di tempat berbeda. Saat harga bahan naik, pemilik perlu mengetahui dampaknya pada biaya menu tanpa kehilangan kendali atas HPP yang digunakan untuk menentukan harga jual. Pekerjaan input berulang juga menyita waktu.
 
-Ini adalah hipotesis masalah yang perlu diuji melalui wawancara pengguna; belum dinyatakan sebagai temuan riset lapangan.
+**Studi kasus awal:** Mochi Hipud sudah memiliki kalkulator perhitungan menu dan website menu, berdasarkan informasi tim. INVOA mengembangkan alur dari perhitungan biaya menu ke pembelian bahan, stok, kas, keputusan harga, dan invoice. Detail rumus, format ekspor, ketersediaan sumber kode dan akses integrasi perlu diperiksa saat aset tersedia. Hipotesis masalah ini masih perlu diuji lewat wawancara.
 
 ## 2. Tujuan produk
 
 INVOA AGENT adalah aplikasi invoice dan operasional keuangan sederhana untuk UMKM. Invoice mengatur pencatatan arus masuk **saat pembayaran diterima**. Pembelian bahan dan pengeluaran mengatur arus keluar; pembelian bahan memperbarui stok dan mencatat harga terbaru. HPP menu memakai harga dasar yang telah disetujui pemilik. Jika harga pembelian berubah, AI memberi peringatan dan simulasi dampaknya, lalu pemilik memutuskan apakah harga dasar HPP diperbarui. Pemilik dapat memasukkan data lewat formulir manual, CSV, atau chatbot AI. Agen menyiapkan tindakan dan meminta persetujuan sebelum menyimpan perubahan.
 
-Acuan pengalaman produk adalah aplikasi invoice seperti Paper.id, dengan cakupan antarmuka yang lebih sederhana dan penekanan pada AI Agent serta HPP menu. Ini adalah arah desain produk, bukan klaim bahwa seluruh fitur Paper.id akan ditiru.
+Kalkulator Mochi Hipud menjadi referensi kesesuaian angka HPP setelah rumus dan satuannya ditinjau bersama pemilik. Website menu menjadi referensi katalog untuk mencocokkan nama, harga jual, dan ketersediaan yang dapat diakses. Rilis lomba memakai dataset demo sintetis. Sinkronisasi dengan sistem produksi Mochi Hipud memerlukan konfirmasi akses dan format data.
 
 ### Sasaran rilis lomba
 
@@ -43,7 +43,7 @@ Target ini adalah kriteria uji yang diusulkan, bukan hasil yang sudah dicapai.
 
 ## 3. Pengguna
 
-**Pengguna utama:** pemilik kedai kopi kecil yang mengurus invoice, pembelian, stok, kas, menu, dan harga jual sendiri atau dibantu satu staf. Segmen kedai kopi kecil telah dikonfirmasi sebagai titik awal; perluasan ke UMKM barang dan jasa lain tetap menjadi visi produk.
+**Pengguna utama:** pemilik atau pengelola Mochi Hipud yang mengurus kalkulasi biaya menu, pembelian bahan, stok, kas, dan invoice. Segmen awal adalah UMKM makanan dengan katalog menu dan biaya bahan yang berubah.
 
 **Pengguna sekunder:** staf administrasi yang memasukkan transaksi atas arahan pemilik. Hak akses staf yang berbeda belum menjadi kebutuhan rilis lomba; akun demo mewakili satu pemilik.
 
@@ -62,7 +62,7 @@ Semua kelompok fitur berikut masuk rilis lomba. Urutan implementasi yang disaran
 5. **AI Agent.** Avatar chatbot selalu tersedia pada aplikasi dan membuka panel chat tanpa menghilangkan halaman yang sedang dikerjakan. Agen memahami konteks profil usaha, invoice, transaksi, bahan, menu, dan campaign; memanggil fungsi aplikasi untuk membaca data atau menghitung; menyusun draft dan penjelasan; serta meminta persetujuan sebelum menyimpan. Pemilik dapat berdiskusi mengenai rumus HPP, peringatan harga bahan, food cost, dan pilihan harga tanpa harus langsung menerapkan rekomendasi.
 6. **CSV berbantuan AI pada tiap menu.** Tombol impor tersedia pada halaman yang sesuai, seperti pelanggan, bahan/stok, menu/resep, invoice, dan pengeluaran; tidak ada menu CSV khusus. CSV mencakup data awal maupun data lanjutan. AI mengusulkan pemetaan kolom dan membantu memperbaiki ketidaksesuaian; pengguna memeriksa pratinjau sebelum menyimpan. Chatbot dapat mengarahkan pengguna ke alur impor terkait.
 7. **OCR bon.** Pengguna mengunggah bon, memeriksa hasil baca barang/jumlah/harga, lalu menyetujui draft pembelian. Penyimpanan memakai alur pembelian yang sama sehingga stok dan kas konsisten. Bila harga berbeda dari harga dasar HPP, AI memberi peringatan serta simulasi; HPP aktif belum berubah sebelum persetujuan harga dasar.
-8. **Dashboard, laporan ringkas, dan data demo.** Dashboard utama menampilkan pemasukan yang sudah diterima, pengeluaran yang sudah dicatat, saldo kas, jumlah invoice belum dibayar, invoice jatuh tempo, dan tindakan yang memerlukan perhatian. Detail stok, HPP, dan food cost berada pada menu masing-masing, bukan pada dashboard utama. Satu profil Kedai Kopi Senja dan data sintetis digunakan untuk demo lomba. Aplikasi web responsif tersedia melalui Vercel.
+8. **Dashboard, laporan ringkas, dan data demo.** Dashboard utama menampilkan pemasukan yang sudah diterima, pengeluaran yang sudah dicatat, saldo kas, jumlah invoice belum dibayar, invoice jatuh tempo, dan tindakan yang memerlukan perhatian. Detail stok, HPP, dan food cost berada pada menu masing-masing, bukan pada dashboard utama. Satu profil Mochi Hipud dan data sintetis digunakan untuk demo lomba. Aplikasi web responsif tersedia melalui Vercel.
 
 ### Tiga cara input dan kendali manusia
 
@@ -85,7 +85,7 @@ Rumus dasar mengikuti contoh lembar HPP yang diberikan pengguna. **Harga awal pe
 5. **Food cost** = `HPP per porsi ÷ harga jual per porsi × 100%`.
 6. **Margin kotor** = `(harga jual per porsi − HPP per porsi) ÷ harga jual per porsi × 100%`. Tampilan harus membedakan margin dari food cost.
 
-Setiap hasil menampilkan asal dan tanggal harga dasar bahan, harga pembelian terbaru jika ada, satuan, jumlah yang dipakai, hasil batch, biaya komponen, HPP akhir, harga jual, dan food cost. Chatbot memakai angka dan definisi yang sama dengan layar HPP. Pemilik dapat bertanya, misalnya, “Apa dampak harga gula terbaru pada food cost?” atau “Berapa harga jual agar food cost menjadi 35%?”. Chatbot menunjukkan kondisi aktif dan simulasi secara terpisah. Penerapan harga dasar atau harga jual baru memerlukan persetujuan pemilik.
+Setiap hasil menampilkan asal dan tanggal harga dasar bahan, harga pembelian terbaru jika ada, satuan, jumlah yang dipakai, hasil batch, biaya komponen, HPP akhir, harga jual, dan food cost. Chatbot memakai angka dan definisi yang sama dengan layar HPP. Pemilik dapat bertanya, misalnya, “Apa dampak harga bahan terbaru pada food cost?” atau “Berapa harga jual agar food cost menjadi 35%?”. Chatbot menunjukkan kondisi aktif dan simulasi secara terpisah. Penerapan harga dasar atau harga jual baru memerlukan persetujuan pemilik.
 
 ### Pengelolaan harga, diskon, dan pajak
 
@@ -122,17 +122,17 @@ Nilai tersebut masih perlu dibuktikan lewat pengujian pengguna. Tidak ada klaim 
 | 6 | Kas & Laporan | Tempat kas, arus masuk/keluar, ringkasan penjualan dan pengeluaran |
 | 7 | Campaign & Diskon | Promosi menu, diskon per item, periode aktif, dan dampaknya pada harga jual |
 
-Data mitra/pelanggan dapat dikelola dari menu Invoice & Kwitansi, sedangkan supplier dari Bahan & Stok atau Pengeluaran. Tombol impor CSV berada di setiap menu yang memiliki data impor, bukan di navigasi utama. AI Agent tampil sebagai avatar yang selalu tersedia dan membuka panel chat dari halaman mana pun. Pengaturan profil, mata uang, dan pajak berada di menu akun/pengaturan. Detail stok, HPP, dan food cost hanya tampil pada menu terkait, bukan pada dashboard utama. Acuan Paper.id dipakai pada pemisahan invoice, pembayaran/kwitansi, laporan, dan stok, bukan pada jumlah menunya.
+Data mitra/pelanggan dapat dikelola dari menu Invoice & Kwitansi, sedangkan supplier dari Bahan & Stok atau Pengeluaran. Tombol impor CSV berada di setiap menu yang memiliki data impor, bukan di navigasi utama. AI Agent tampil sebagai avatar yang selalu tersedia dan membuka panel chat dari halaman mana pun. Pengaturan profil, mata uang, dan pajak berada di menu akun/pengaturan. Detail stok, HPP, dan food cost hanya tampil pada menu terkait, bukan pada dashboard utama. Katalog dari website menu Mochi Hipud menjadi masukan untuk menyiapkan contoh data Menu & HPP.
 
 ### Skenario utama lomba
 
-Pemilik mengimpor CSV bahan, menu, dan resep dari menu masing-masing. Ia mengunggah bon pembelian gula pada menu Pengeluaran. OCR menyiapkan draft; pemilik mengoreksi dan menyetujuinya. Aplikasi menaikkan stok, mengurangi kas, dan mencatat harga gula terbaru. Karena harga itu berbeda dari harga dasar HPP, avatar AI memberi peringatan dan menampilkan simulasi HPP/food cost baru. Pemilik mendiskusikan pilihan harga dengan chatbot, lalu memutuskan apakah harga dasar HPP dan harga jual menu diubah. Berikutnya ia membuat invoice manual atau memakai draft AI. Ketika pembeli membayar tunai, invoice menjadi Lunas, kwitansi terbit, dan kas bertambah satu kali. Dashboard memperbarui ringkasan kas dan invoice; detail HPP tetap pada menu Menu & HPP.
+Pemilik mengimpor CSV bahan, menu, dan resep dari menu masing-masing. Ia mengunggah bon pembelian bahan untuk satu menu mochi pada menu Pengeluaran. OCR menyiapkan draft; pemilik mengoreksi dan menyetujuinya. Aplikasi menaikkan stok, mengurangi kas, dan mencatat harga bahan terbaru. Karena harga itu berbeda dari harga dasar HPP, avatar AI memberi peringatan dan menampilkan simulasi HPP/food cost baru. Pemilik mendiskusikan pilihan harga dengan chatbot, lalu memutuskan apakah harga dasar HPP dan harga jual menu diubah. Berikutnya ia membuat invoice manual atau memakai draft AI. Ketika pembeli membayar tunai, invoice menjadi Lunas, kwitansi terbit, dan kas bertambah satu kali. Dashboard memperbarui ringkasan kas dan invoice; detail HPP tetap pada menu Menu & HPP.
 
 ## 7. Keputusan dan hal yang perlu dirampungkan bersama Business Owner
 
 | Keputusan | Hasil | Status |
 |---|---|---|
-| Segmen awal | Kedai kopi kecil | Dikonfirmasi pengguna |
+| Studi kasus awal | Mochi Hipud, UMKM makanan dengan kalkulator menu dan website menu | Dikonfirmasi pengguna |
 | Platform | Web responsif di Vercel | Dikonfirmasi pengguna |
 | Cakupan lomba | HPP/menu, invoice, CSV berbantuan AI, OCR bon, dashboard, campaign/diskon, dan chatbot | Dikonfirmasi pengguna |
 | Invoice | Manual dan draft AI; invoice lunas tetap tersimpan, kwitansi terpisah | Dikonfirmasi pengguna |
@@ -146,4 +146,4 @@ Pemilik mengimpor CSV bahan, menu, dan resep dari menu masing-masing. Ia mengung
 | HPP dan food cost | Harga awal menjadi dasar HPP; harga pembelian baru memicu peringatan dan simulasi, bukan perubahan otomatis | Dikonfirmasi pengguna |
 | Struktur navigasi | 7 menu utama, avatar AI selalu tersedia, pengaturan terpisah | Disusun dari arahan pengguna; perlu review tampilan |
 
-**Catatan persetujuan:** seluruh pertanyaan produk sebelumnya telah dijawab. Dokumen ini siap ditinjau sebagai satu kesatuan oleh Business Owner. Status persetujuan formal, nama, dan tanggal dicatat setelah review. SRS, FRS, dan NFR belum diperbarui mengikuti PRD ini.
+**Catatan persetujuan:** seluruh pertanyaan produk sebelumnya telah dijawab. Dokumen ini siap ditinjau sebagai satu kesatuan oleh Business Owner. Status persetujuan formal, nama, dan tanggal dicatat setelah review. SRS, FRS, dan NFR telah diselaraskan dengan revisi ini dan siap ditinjau bersama.
