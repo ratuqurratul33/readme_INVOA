@@ -1,6 +1,6 @@
 # INVOA AGENT
 
-**INVOA AGENT (Invoice Automation Agent)** adalah aplikasi web untuk membantu pemilik UMKM kecil mengelola invoice, pembayaran, pengeluaran, menu, stok bahan, dan HPP dalam satu alur. Produk dirancang untuk kedai kopi kecil sebagai pengguna awal dan dapat diakses melalui web responsif.
+**INVOA AGENT (Invoice Automation Agent)** adalah aplikasi web untuk membantu pemilik UMKM kecil mengelola invoice, pembayaran, pengeluaran, menu, stok bahan, dan HPP dalam satu alur. Studi kasusnya **Mochi Hipud**, yang sudah memiliki kalkulator perhitungan menu dan website menu menurut informasi tim. INVOA merencanakan perluasan ke pembelian, stok, kas, invoice, dan simulasi keputusan harga dengan persetujuan pemilik.
 
 ## Cara kerja
 
@@ -19,11 +19,29 @@ Dashboard utama berfokus pada **pemasukan yang sudah diterima, pengeluaran, kas,
 
 ## Contoh alur demo
 
-Impor CSV bahan dan resep → unggah bon pembelian → periksa hasil OCR → stok dan harga beli diperbarui → AI menjelaskan simulasi perubahan HPP/food cost → pemilik memutuskan perubahan harga → buat invoice → terima pembayaran → terbitkan kwitansi.
+Gunakan profil demo Mochi Hipud dengan satu menu mochi dan data biaya sintetis → impor CSV bahan/resep → unggah bon sintetis → periksa dan setujui pembelian → lihat simulasi HPP dan food cost → setujui perubahan harga secara terpisah jika diperlukan → terbitkan invoice → terima pembayaran → unduh kwitansi.
+
+## Stack web dan cara mulai
+
+| Kebutuhan | Stack | Peran |
+|---|---|---|
+| Tampilan web | Next.js App Router, React, TypeScript, Tailwind CSS | Tujuh menu responsif, panel agen dan halaman preview QR. |
+| Backend | Next.js Route Handlers dengan runtime Node.js | UI dan API dikembangkan bersama dalam satu repo aplikasi. Server menangani sesi, alat agen, CSV, PDF, transaksi dan audit. |
+| Database, login, berkas | Supabase PostgreSQL, Auth dan Storage | Data transaksi persisten, akun demo dan penyimpanan privat untuk bon yang perlu disimpan. Migrasi SQL merekam perubahan skema. |
+| AI dan OCR | API model dari backend | Uji satu penyedia yang mendukung tool calling dan input gambar. Hasil baca menjadi draft. Angka transaksi dan HPP dihitung server. |
+| Hosting | Vercel terhubung ke repo GitHub | Deploy frontend dan API bersama serta buat preview untuk review. |
+
+[Next.js di Vercel](https://vercel.com/docs/frameworks/full-stack/nextjs) · [Integrasi Supabase dan Vercel](https://supabase.com/docs/guides/integrations/vercel-marketplace)
+
+1. **Buat repo kode** dari template Next.js + Supabase, gunakan npm dan commit lockfile. Jalankan `npm install` dan `npm run dev` setelah scaffold dan konfigurasi tersedia.
+2. **Siapkan data** di Supabase. Raka dan Rizkia menyusun migrasi skema, aturan akses, dan transaksi. Raka membuat seed sintetis Mochi Hipud dan contoh CSV/bon. Minta tautan atau file kalkulator dan website menu untuk memeriksa format, rumus, serta satuan sebelum adaptasi data.
+3. **Atur environment.** Catat di `.env.example` nama variabel Supabase URL dan publishable key. Taruh kunci model dan kredensial database/server yang diperlukan pada environment server. Gunakan konfigurasi terpisah untuk preview dan rilis.
+4. **Bangun satu alur utuh dahulu.** Login → baca resep → draft pembelian → persetujuan → transaksi dan simulasi HPP. Gunakan kalkulator yang sama untuk UI dan agen, kemudian lanjutkan invoice, OCR, CSV dan fitur rilis lain.
+5. **Deploy dan verifikasi.** Salma menghubungkan repo kode ke Vercel, mengatur environment, dan deploy preview. Raka menyerahkan commit serta petunjuk migrasi/seed. Ratu menguji QR/URL dari browser baru, memeriksa akun demo dan menyetujui rilis setelah semua uji lulus.
 
 ## Dokumen produk
 
 - [PRD](PRD-INVOA-AGENT.md)
 - [SRS](SRS-INVOA-AGENT.md)
 
-PRD menjadi acuan cakupan produk; SRS merinci kebutuhan sistemnya. Repositori ini berisi dokumen produk, sehingga petunjuk menjalankan aplikasi akan ditambahkan pada repositori kode aplikasi ketika implementasinya tersedia.
+PRD menetapkan cakupan dan SRS merinci kebutuhan sistem. Lihat [FRS](FRS-INVOA-AGENT.md), [NFR](NFR-INVOA-AGENT.md), dan [Kanban](KANBAN-INVOA.md) untuk skenario uji, target mutu, dan pembagian kerja. Workspace ini berisi spesifikasi, sehingga instruksi setup di atas menjadi rencana untuk repo kode aplikasi.
