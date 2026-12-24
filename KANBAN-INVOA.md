@@ -4,7 +4,7 @@
 
 Repo tujuan [readme_INVOA](https://github.com/ratuqurratul33/readme_INVOA). Acuan [PRD](PRD-INVOA-AGENT.md) dan [SRS](SRS-INVOA-AGENT.md).
 
-**Kolom board** Backlog → Siap Dikerjakan → Dikerjakan → Review & Uji → Selesai. Tandai kartu terhambat dan cantumkan kartu yang perlu selesai dulu. Semua kartu mulai di Backlog sampai PIC mengonfirmasi statusnya.
+**Kolom board** Backlog → Ready → In progress → In review → Done. Kartu baru masuk Backlog. Pindahkan ke Ready setelah prasyarat untuk mulai tersedia, ke In progress saat PIC mulai, ke In review saat hasil siap diuji, dan ke Done setelah checklist lulus. Pertahankan status kartu yang sudah berjalan sesuai progres. Jika terhambat, catat dependensi pada kartu.
 
 ## Prioritas pertama dan alur sistem
 
@@ -39,8 +39,8 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 | Tanggal | Ratu | Rizkia | Salma | Raka |
 |---|---|---|---|---|
 | 22–24 Des | Kunci kontrak API Rust untuk Mitra, kas, dan invoice | Tetapkan kebijakan sesi dan akses profil. Sepakati kontrak tool serta skenario uji agen | Rancang delapan menu dan siapkan preview frontend | Migrasi, seed, dan contoh CSV/bon |
-| 25–26 Des | API Mitra, pembelian, persetujuan, dan audit | Tool baca/hitung, draft, dan panel React/TypeScript | Serahkan empat tampilan inti dengan data contoh | Kalkulator HPP, parser CSV, OCR dan integrasi awal |
-| 27–28 Des | Invoice, pembayaran, kwitansi, tunai, dan laporan kas | Draft invoice/pengeluaran, pemetaan CSV berbantuan AI, dan serah terima panel | Serahkan empat menu pendukung dan pratinjau unggahan | Integrasikan Invoice, Dashboard, panel agen, OCR dan CSV |
+| 25–26 Des | API Mitra, pembelian, persetujuan, dan audit | Tool baca/hitung, draft, dan panel React/TypeScript | Serahkan Mitra dan form tambah pelanggan dari invoice terlebih dahulu, lalu empat tampilan inti dengan data contoh | Kalkulator HPP, parser CSV, OCR dan integrasi awal |
+| 27–28 Des | Invoice, pembayaran, kwitansi, tunai, dan laporan kas | Draft invoice/pengeluaran, pemetaan CSV berbantuan AI, dan serah terima panel | Serahkan tiga menu pendukung dan pratinjau unggahan | Integrasikan Invoice dengan pemilihan dan penambahan Mitra, lalu Dashboard, panel agen, OCR dan CSV |
 | 29 Des | Selesaikan PDF, campaign, diskon dan pajak. Uji transaksi | Uji tool calling, revisi, pembatalan, dan persetujuan | Deploy kandidat frontend dan backend. Review delapan menu | Tuntaskan integrasi dan serahkan commit serta langkah setup |
 | 30–31 Des | Perbaiki temuan logika backend, pimpin uji penerimaan, dan setujui rilis | Perbaiki temuan keamanan, agen, dan panel persetujuan | Perbaiki UI, deploy final, dan cek log | Perbaiki integrasi serta verifikasi seed dan angka demo |
 | 1–3 Jan | Proposal, README, surat, dan rekam video satu take | Serahkan bukti uji tool calling dan HITL | Buat poster serta QR preview tanpa login | Serahkan bukti data dan integrasi serta bantu latihan demo |
@@ -64,12 +64,12 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 
 - [ ] Minta tiap PIC memperbarui tiga hal di kartu setiap hari: hasil terakhir, pekerjaan berikutnya, dan hambatan beserta orang yang dibutuhkan.
 - [ ] Jika kartu terhambat, catat keputusan yang diperlukan dan pemiliknya. Ratu mengatur pengganti sementara, misalnya frontend memakai contoh respons yang sudah disepakati.
-- [ ] Cek serah terima 24 Des (kontrak dan preview), 26 Des (API pembelian, kalkulator, empat tampilan inti), 28 Des (tiga tampilan pendukung, panel agen, API invoice, OCR/CSV), 29 Des (kandidat lengkap), dan 31 Des (uji rilis).
+- [ ] Cek serah terima 24 Des (kontrak dan preview), 26 Des (API Mitra dan pembelian, kalkulator, Mitra dan empat tampilan inti), 28 Des (tiga tampilan pendukung, panel agen, API invoice, OCR/CSV), 29 Des (kandidat lengkap), dan 31 Des (uji rilis).
 - [ ] Sebelum memindahkan kartu ke Selesai, cek link PR, hasil uji, dan penerimaan oleh orang yang memakai keluaran tersebut. Catat bug tersisa dalam kartu tersendiri.
 
 ## Pembagian teknis dan checklist per PIC
 
-### Ratu — backend Rust, keamanan, koordinasi, dan dokumentasi
+### Ratu — backend Rust, koordinasi, dan dokumentasi
 
 - [ ] Implementasikan API Rust untuk Mitra dan kas. Terapkan kontrol sesi dari Rizkia, termasuk validasi sesi/pemilik profil dan input pada API baca, draft, persetujuan, penerbitan serta pembayaran. Tetapkan kode error yang dipakai frontend.
 - [ ] Simpan draft pembelian sebagai rencana dengan ID, versi, status dan profil. Saat disetujui, validasi ulang lalu simpan pembelian, mutasi kas/stok, harga beli terakhir dan audit secara atomik.
@@ -95,8 +95,8 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 ### Salma — desain dan frontend aplikasi
 
 - [ ] Tetapkan navigasi dan komponen bersama untuk tombol, form, status, format rupiah dan pesan gagal. Sediakan tempat panel agen pada layout aplikasi.
-- [ ] Siapkan halaman Pengeluaran, Menu & HPP, Invoice, dan Dashboard dengan contoh data yang mengikuti kontrak, lalu serahkan ke Raka paling lambat 26 Desember.
-- [ ] Siapkan halaman Mitra, Bahan & Stok, Kas & Laporan, serta Campaign & Diskon dan komponen pratinjau CSV/OCR. Serahkan ke Raka paling lambat 28 Desember.
+- [ ] Dahulukan halaman Mitra dan form Tambah Mitra pada draft invoice. Siapkan juga halaman Pengeluaran, Menu & HPP, Invoice, dan Dashboard dengan contoh data yang mengikuti kontrak, lalu serahkan ke Raka paling lambat 26 Desember.
+- [ ] Siapkan halaman Bahan & Stok, Kas & Laporan, serta Campaign & Diskon dan komponen pratinjau CSV/OCR. Serahkan ke Raka paling lambat 28 Desember.
 - [ ] Review delapan layar setelah Raka menyambungkan API. Periksa responsif, loading, data kosong, input salah, error, retry, dan status setelah transaksi berhasil.
 - [ ] Simpan tangkapan layar sebagai bukti untuk Ratu dan bahan poster. Pada Januari, cek QR langsung membuka preview publik tanpa login.
 
@@ -164,8 +164,8 @@ Siapkan migrasi PostgreSQL dan seed Mochi Hipud yang berisi pelanggan, bahan, re
 Buat layout responsif, navigasi, form, tabel dan status UI untuk delapan menu. Siapkan komponen pratinjau unggahan dan ruang untuk panel agen. Tanggal 24 Desember berlaku untuk rancangan, dilanjutkan penyerahan tampilan secara bertahap.
 
 - [ ] Rancangan delapan menu tersedia pada 24 Desember.
-- [ ] Empat halaman inti dan data contoh diserahkan ke Raka pada 26 Desember.
-- [ ] Empat halaman pendukung dan komponen unggahan diserahkan pada 28 Desember.
+- [ ] Halaman Mitra, form Tambah Mitra pada invoice, empat halaman inti, dan data contoh diserahkan ke Raka pada 26 Desember.
+- [ ] Tiga halaman pendukung dan komponen unggahan diserahkan pada 28 Desember.
 - [ ] Salma mereview tampilan desktop dan ponsel setelah integrasi Raka.
 
 ### 4. API pembelian dan persetujuan server
@@ -204,8 +204,9 @@ Sediakan penerbitan invoice, penambahan mitra dari draft, konfirmasi penerimaan 
 
 **PIC** Raka · **Target** 29 Des 2026 (WIB)
 
-Ambil halaman dan komponen Salma, endpoint Ratu, dan panel agen Rizkia. Dahulukan Pengeluaran, Menu & HPP, Invoice dan Dashboard. Lanjutkan Mitra, Bahan & Stok, Kas & Laporan, serta Campaign & Diskon. Hubungkan form manual, pratinjau OCR/CSV, campaign/pajak, dan unduhan PDF. Segarkan data terkait setelah transaksi berhasil.
+Ambil halaman dan komponen Salma, endpoint Ratu, dan panel agen Rizkia. Dahulukan menu Mitra dan hubungkan form invoice untuk memilih atau menambah pelanggan tanpa kehilangan draft. Integrasikan alur invoice dan pencatatan kas saat API tersedia, lalu Pengeluaran, Menu & HPP, Dashboard, Bahan & Stok, Kas & Laporan, serta Campaign & Diskon. Hubungkan form manual, pratinjau OCR/CSV, campaign/pajak, dan unduhan PDF. Segarkan data terkait setelah transaksi berhasil.
 
+- [ ] Pelanggan yang dibuat dari draft invoice langsung terpilih, muncul di menu Mitra, dan isi draft tetap tersimpan.
 - [ ] Kedelapan menu memakai API nyata dan hasil transaksi konsisten setelah refresh.
 - [ ] Pembelian, stok, simulasi HPP, pembayaran, campaign/pajak dan PDF berfungsi dari layar terkait.
 - [ ] OCR/CSV menampilkan hasil, kesalahan, dan konfirmasi.
