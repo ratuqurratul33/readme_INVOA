@@ -6,14 +6,22 @@ Repo tujuan [readme_INVOA](https://github.com/ratuqurratul33/readme_INVOA). Acua
 
 **Kolom board** Backlog → Siap Dikerjakan → Dikerjakan → Review & Uji → Selesai. Tandai kartu terhambat dan cantumkan kartu yang perlu selesai dulu. Semua kartu mulai di Backlog sampai PIC mengonfirmasi statusnya.
 
+## Prioritas pertama dan alur sistem
+
+Pembayaran dan pengeluaran terjadi di luar INVOA. Pengguna mencatat kas masuk atau keluar yang sudah terjadi. INVOA tidak mengirim uang, menagih lewat payment gateway, atau memproses pembayaran pihak ketiga. Backend Rust milik Ratu menghasilkan PDF invoice dan kwitansi untuk diunduh atau dicetak.
+
+Menu Mitra menjadi tempat utama untuk mencari, menambah, dan mengelola pelanggan serta pemasok. Di formulir invoice, pengguna dapat memilih mitra atau menambah pelanggan tanpa meninggalkan draft. Mitra baru tersimpan di daftar yang sama dan langsung terpilih di invoice.
+
+Urutan awal: sepakati kontrak Mitra dan aturan kas → buat API serta halaman Mitra → tambahkan pilihan dan tombol Tambah Mitra di invoice → terbitkan PDF invoice → catat kas masuk setelah pembayaran eksternal diterima → cetak kwitansi. Rizkia memegang kebijakan dan uji keamanan. Ratu mengintegrasikan kontrolnya ke backend Rust.
+
 ## Siapa mengerjakan apa
 
 | PIC | Pekerjaan yang dimiliki | Hasil yang diserahkan | Kartu |
 |---|---|---|---|
-| **Ratu** | Memimpin tim dan membangun backend Rust. Menangani API bisnis, keamanan, persetujuan, transaksi PostgreSQL, invoice, PDF, campaign, dan pajak. Memegang dokumentasi dan persetujuan rilis. | Endpoint, contoh respons sukses/gagal, bukti transaksi, hasil uji rilis, dan berkas lomba. | 1, 4, 7, 10, 12, 14 |
-| **Rizkia** | Membangun AI Agent, tool calling, pemetaan CSV berbantuan AI, dan panel persetujuan React/TypeScript. | Kontrak tool, draft agen, panel siap dipasang Raka, dan bukti uji AI/HITL. | 6 |
-| **Salma** | Mendesain dan mengimplementasikan tampilan tujuh menu dengan React dan TypeScript, form, pratinjau unggahan, dan komponen responsif. Mereview hasil integrasi dari sisi UI/UX. Mengelola deployment frontend Vercel dan backend Rust serta membuat poster dan QR. | Halaman frontend dengan data contoh, implementasi status UI, dokumentasi props atau input/output komponen, URL Vercel, dan poster final. | 3, 9, 13 |
-| **Raka** | Menangani skema, seed, kalkulator, OCR/CSV, dan integrasi tujuh menu ke API dan panel agen. | Aplikasi terintegrasi, angka pembanding, langkah migrasi dan reset data demo untuk Salma. | 2, 5, 8, 11 |
+| **Ratu** | Memimpin tim dan membangun backend Rust. Menangani API bisnis, persetujuan, transaksi PostgreSQL, invoice, PDF, campaign, dan pajak. Memegang dokumentasi dan persetujuan rilis. | Endpoint, contoh respons sukses/gagal, bukti transaksi, hasil uji rilis, dan berkas lomba. | 1, 4, 7, 10, 12, 14 |
+| **Rizkia** | Memegang keamanan aplikasi dan membangun AI Agent, tool calling, pemetaan CSV berbantuan AI, dan panel persetujuan React/TypeScript. | Kontrak tool, draft agen, panel siap dipasang Raka, dan bukti uji AI/HITL. | 6 |
+| **Salma** | Mendesain dan mengimplementasikan tampilan delapan menu dengan React dan TypeScript, form, pratinjau unggahan, dan komponen responsif. Mereview hasil integrasi dari sisi UI/UX. Mengelola deployment frontend Vercel dan backend Rust serta membuat poster dan QR. | Halaman frontend dengan data contoh, implementasi status UI, dokumentasi props atau input/output komponen, URL Vercel, dan poster final. | 3, 9, 13 |
+| **Raka** | Menangani skema, seed, kalkulator, OCR/CSV, dan integrasi delapan menu ke API dan panel agen. | Aplikasi terintegrasi, angka pembanding, langkah migrasi dan reset data demo untuk Salma. | 2, 5, 8, 11 |
 
 **Contoh serah terima Pengeluaran.** Salma membuat form dan tampilan hasil. Ratu menyediakan endpoint draft dan persetujuan. Raka menghubungkan form ke endpoint dan menyegarkan saldo serta stok setelah berhasil. Rizkia menyediakan panel agen yang dapat membuat draft pembelian melalui API yang sama. Salma mereview tampilannya dan Ratu menerima hasil alur.
 
@@ -24,17 +32,17 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 - **Alur 1** Agen membaca data dan memanggil kalkulator → pengguna meninjau pembelian → persetujuan mengubah kas dan stok sekali → harga beli baru memicu simulasi → perubahan HPP aktif memerlukan persetujuan terpisah.
 - **Alur 2** Invoice diterbitkan → kas tetap → pembayaran penuh dikonfirmasi → kas bertambah sekali dan kwitansi tersedia.
 - **Uji minimum** Pembatalan, klik ganda, angka pembanding manual, dan akses ulang URL dari browser baru.
-- **Cakupan lengkap** Tujuh menu responsif dan panel agen persisten. Form manual, draft agen untuk invoice dan pengeluaran, impor CSV berbantuan AI di pelanggan, bahan/stok, menu/resep, invoice, dan pengeluaran, serta OCR bon. Invoice, PDF invoice/kwitansi, pembayaran penuh dan tunai, campaign/diskon per item, pajak opsional, HPP, stok, dashboard dan laporan kas.
+- **Cakupan lengkap** Delapan menu responsif dan panel agen persisten. Form manual, draft agen untuk invoice dan pengeluaran, impor CSV berbantuan AI di pelanggan, bahan/stok, menu/resep, invoice, dan pengeluaran, serta OCR bon. Invoice, PDF invoice/kwitansi, pembayaran penuh dan tunai, campaign/diskon per item, pajak opsional, HPP, stok, dashboard dan laporan kas.
 
 ## Timeline kerja paralel
 
 | Tanggal | Ratu | Rizkia | Salma | Raka |
 |---|---|---|---|---|
-| 22–24 Des | Kunci cakupan dan kontrak API Rust, sesi, aturan transaksi, dan stok | Sepakati kontrak tool, draft, dan skenario uji agen | Rancang tujuh menu dan siapkan preview frontend | Migrasi, seed, dan contoh CSV/bon |
-| 25–26 Des | API data master, pembelian, persetujuan, dan audit | Tool baca/hitung, draft, dan panel React/TypeScript | Serahkan empat tampilan inti dengan data contoh | Kalkulator HPP, parser CSV, OCR dan integrasi awal |
-| 27–28 Des | Invoice, pembayaran, kwitansi, tunai, dan laporan kas | Draft invoice/pengeluaran, pemetaan CSV berbantuan AI, dan serah terima panel | Serahkan tiga menu pendukung dan pratinjau unggahan | Integrasikan Invoice, Dashboard, panel agen, OCR dan CSV |
-| 29 Des | Selesaikan PDF, campaign, diskon dan pajak. Uji transaksi | Uji tool calling, revisi, pembatalan, dan persetujuan | Deploy kandidat frontend dan backend. Review tujuh menu | Tuntaskan integrasi dan serahkan commit serta langkah setup |
-| 30–31 Des | Perbaiki temuan backend, pimpin uji penerimaan, dan setujui rilis | Perbaiki temuan agen dan panel persetujuan | Perbaiki UI, deploy final, dan cek log | Perbaiki integrasi serta verifikasi seed dan angka demo |
+| 22–24 Des | Kunci kontrak API Rust untuk Mitra, kas, dan invoice | Tetapkan kebijakan sesi dan akses profil. Sepakati kontrak tool serta skenario uji agen | Rancang delapan menu dan siapkan preview frontend | Migrasi, seed, dan contoh CSV/bon |
+| 25–26 Des | API Mitra, pembelian, persetujuan, dan audit | Tool baca/hitung, draft, dan panel React/TypeScript | Serahkan empat tampilan inti dengan data contoh | Kalkulator HPP, parser CSV, OCR dan integrasi awal |
+| 27–28 Des | Invoice, pembayaran, kwitansi, tunai, dan laporan kas | Draft invoice/pengeluaran, pemetaan CSV berbantuan AI, dan serah terima panel | Serahkan empat menu pendukung dan pratinjau unggahan | Integrasikan Invoice, Dashboard, panel agen, OCR dan CSV |
+| 29 Des | Selesaikan PDF, campaign, diskon dan pajak. Uji transaksi | Uji tool calling, revisi, pembatalan, dan persetujuan | Deploy kandidat frontend dan backend. Review delapan menu | Tuntaskan integrasi dan serahkan commit serta langkah setup |
+| 30–31 Des | Perbaiki temuan logika backend, pimpin uji penerimaan, dan setujui rilis | Perbaiki temuan keamanan, agen, dan panel persetujuan | Perbaiki UI, deploy final, dan cek log | Perbaiki integrasi serta verifikasi seed dan angka demo |
 | 1–3 Jan | Proposal, README, surat, dan rekam video satu take | Serahkan bukti uji tool calling dan HITL | Buat poster serta QR preview tanpa login | Serahkan bukti data dan integrasi serta bantu latihan demo |
 | 4–6 Jan | Registrasi paling lambat 4 Jan 23.59 WIB, finalisasi 5 Jan, submit sebelum 6 Jan 23.59 WIB | Uji regresi agen | Finalisasi poster/QR dan cek URL | Cek repo, seed, dan dukung rekaman demo |
 
@@ -63,7 +71,7 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 
 ### Ratu — backend Rust, keamanan, koordinasi, dan dokumentasi
 
-- [ ] Implementasikan API Rust. Terapkan validasi sesi/pemilik profil dan input pada API baca, draft, persetujuan, penerbitan serta pembayaran. Tetapkan kode error yang dipakai frontend.
+- [ ] Implementasikan API Rust untuk Mitra dan kas. Terapkan kontrol sesi dari Rizkia, termasuk validasi sesi/pemilik profil dan input pada API baca, draft, persetujuan, penerbitan serta pembayaran. Tetapkan kode error yang dipakai frontend.
 - [ ] Simpan draft pembelian sebagai rencana dengan ID, versi, status dan profil. Saat disetujui, validasi ulang lalu simpan pembelian, mutasi kas/stok, harga beli terakhir dan audit secara atomik.
 - [ ] Gunakan persetujuan terpisah untuk mengubah harga dasar HPP. Uji pembatalan, revisi, versi kedaluwarsa, pengiriman ulang, dan transaksi lebih dari saldo yang diizinkan.
 - [ ] Implementasikan penerbitan invoice dan pembayaran penuh. Uji bahwa invoice terbit belum menambah kas dan dua percobaan pembayaran hanya menghasilkan satu pembayaran, satu mutasi kas dan satu kwitansi terkait.
@@ -73,8 +81,9 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 
 **Serah terima ke Rizkia, Raka, dan Salma.** API yang bisa dipanggil dengan akun demo, contoh request/response, dan daftar kode error. Raka mengecek keterkaitan transaksi dengan skema dan seed.
 
-### Rizkia — AI Agent dan panel React/TypeScript
+### Rizkia — keamanan, AI Agent dan panel React/TypeScript
 
+- [ ] Miliki kebijakan keamanan sesi, hak akses profil, validasi input, pengelolaan rahasia, serta uji akses tanpa sesi dan lintas profil. Serahkan kontrol untuk endpoint kepada Ratu dan verifikasi penerapannya.
 - [ ] Susun tool baca bahan dan harga, baca resep/menu terdampak, simulasi HPP, dan buat draft pembelian. Setiap tool punya tujuan, input wajib, respons dan pesan gagal. Gunakan kalkulator Raka untuk angka yang tampil.
 - [ ] Jalankan alur agen dari satu instruksi pembelian. Agen mencari bahan, mengklarifikasi jika ada beberapa kandidat, menyusun draft, dan menampilkan hasil tool serta langkah berikutnya.
 - [ ] Buat panel dengan status memuat, menunggu persetujuan, berhasil dan gagal. Tampilkan kuantitas, dampak kas/stok, HPP aktif dan simulasi saat relevan. Simpan memanggil API Rust Ratu, Ubah membuat pratinjau baru, Batal menutup rencana.
@@ -87,11 +96,11 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 
 - [ ] Tetapkan navigasi dan komponen bersama untuk tombol, form, status, format rupiah dan pesan gagal. Sediakan tempat panel agen pada layout aplikasi.
 - [ ] Siapkan halaman Pengeluaran, Menu & HPP, Invoice, dan Dashboard dengan contoh data yang mengikuti kontrak, lalu serahkan ke Raka paling lambat 26 Desember.
-- [ ] Siapkan halaman Bahan & Stok, Kas & Laporan, serta Campaign & Diskon dan komponen pratinjau CSV/OCR. Serahkan ke Raka paling lambat 28 Desember.
-- [ ] Review tujuh layar setelah Raka menyambungkan API. Periksa responsif, loading, data kosong, input salah, error, retry, dan status setelah transaksi berhasil.
+- [ ] Siapkan halaman Mitra, Bahan & Stok, Kas & Laporan, serta Campaign & Diskon dan komponen pratinjau CSV/OCR. Serahkan ke Raka paling lambat 28 Desember.
+- [ ] Review delapan layar setelah Raka menyambungkan API. Periksa responsif, loading, data kosong, input salah, error, retry, dan status setelah transaksi berhasil.
 - [ ] Simpan tangkapan layar sebagai bukti untuk Ratu dan bahan poster. Pada Januari, cek QR langsung membuka preview publik tanpa login.
 
-**Serah terima ke Raka.** Tujuh halaman siap integrasi, contoh data, props atau input/output komponen, dan acuan tampilan. **Serah terima ke Ratu.** Hasil review visual, tangkapan layar, poster, dan QR.
+**Serah terima ke Raka.** Delapan halaman siap integrasi, contoh data, props atau input/output komponen, dan acuan tampilan. **Serah terima ke Ratu.** Hasil review visual, tangkapan layar, poster, dan QR.
 
 ### Raka — data, kalkulator dan integrasi
 
@@ -100,7 +109,7 @@ Aplikasi **100%** berarti seluruh fungsi rilis lomba yang ditetapkan di PRD dan 
 - [ ] Siapkan database demo dan dokumentasikan nama variabel lingkungan serta langkah migrasi/seed. Serahkan konfigurasi dan commit kandidat ke Salma untuk deployment.
 - [ ] Siapkan dataset cadangan atau prosedur reset untuk latihan supaya percobaan sebelumnya bisa dipulihkan. Catat versi deployment yang lolos uji.
 - [ ] Sebelum kandidat rilis 29 Desember, sambungkan OCR ke draft pembelian dan CSV ke pratinjau pelanggan, bahan/stok, menu/resep, invoice, dan pengeluaran. Koordinasikan payload dengan Salma, pemetaan AI dengan Rizkia, dan penyimpanan dengan Ratu.
-- [ ] Sambungkan tujuh halaman Salma ke endpoint Ratu dan pasang panel agen dari Rizkia. Tangani loading dan gagal, tampilkan pesan dari server, dan segarkan data setelah aksi berhasil.
+- [ ] Sambungkan delapan halaman Salma ke endpoint Ratu dan pasang panel agen dari Rizkia. Tangani loading dan gagal, tampilkan pesan dari server, dan segarkan data setelah aksi berhasil.
 - [ ] Minta Salma mereview tampilan dan responsivitas. Minta Ratu menerima hasil perjalanan pengguna, panel agen, dan persetujuan.
 
 **Serah terima ke Rizkia dan Ratu.** Skema, seed, kontrak kalkulator, hitungan pembanding dan langkah menjalankan ulang demo.
@@ -121,7 +130,9 @@ Gunakan satu seed yang disepakati. Contoh pembanding awal untuk divalidasi tim a
 - [ ] **Ratu** membuka URL publik dari browser baru, masuk dengan akun demo, dan memperlihatkan agen memanggil tool baca serta hitung. Lampirkan tangkapan layar atau rekaman.
 - [ ] **Ratu** membuktikan pratinjau dan Batal mempertahankan kas Rp1.000.000 dan stok 5 kg. Setelah Simpan, kas Rp825.000 dan stok 15 kg. Percobaan kedua menghasilkan saldo dan stok yang sama.
 - [ ] **Raka** mencocokkan harga beli simulasi Rp17.500/kg dengan hitungan manual. Harga dasar tetap Rp15.000/kg sampai aksi pembaruan disetujui. Angka HPP dan food cost cocok dengan resep seed.
-- [ ] **Salma** memastikan tujuh menu responsif dan status serta angka tetap konsisten setelah halaman dimuat ulang. Uji form manual dan unggahan dari viewport ponsel.
+- [ ] **Salma** memastikan delapan menu responsif dan status serta angka tetap konsisten setelah halaman dimuat ulang. Uji form manual dan unggahan dari viewport ponsel.
+- [ ] **Ratu dan Salma** mencari mitra, menambah pelanggan dari draft invoice tanpa kehilangan item, dan memastikan mitra baru tersedia pada menu Mitra.
+- [ ] **Rizkia** memverifikasi akses tanpa sesi dan lintas profil pada Mitra, invoice, dan pencatatan kas.
 - [ ] **Ratu dan Salma** menerbitkan satu invoice. Saldo tetap, lalu naik tepat sebesar total invoice setelah pembayaran penuh. Invoice tetap tersedia dan bisa dirujuk dari kwitansi.
 - [ ] **Ratu dan Salma** menguji transaksi tunai, unduhan kedua PDF, periode campaign, diskon efektif per item, dan pajak setelah diskon.
 - [ ] **Raka, Salma, dan Rizkia** menguji satu CSV per jenis data, termasuk baris gagal, duplikat, pemetaan AI, dan konfirmasi. Invoice historis lunas yang diimpor mempertahankan saldo. Uji OCR bon dari unggah hingga konfirmasi pembelian.
@@ -134,7 +145,7 @@ Gunakan satu seed yang disepakati. Contoh pembanding awal untuk divalidasi tim a
 
 **PIC** Ratu · **Target** 23 Des 2026 (WIB)
 
-Kunci skenario Mochi Hipud. Catat sumber kalkulator dan website menu, serta data sintetis yang diperlukan. Sepakati payload tool, draft, persetujuan dan respons error bersama Rizkia, Raka dan Salma. Catat dependensi dan pemilik keputusan waktu pengurangan stok invoice.
+Kunci skenario Mochi Hipud. Prioritaskan kontrak Mitra dan penambahan pelanggan dari invoice serta pencatatan kas internal. Catat sumber kalkulator dan website menu, serta data sintetis yang diperlukan. Sepakati payload tool, draft, persetujuan dan respons error bersama Rizkia, Raka dan Salma. Catat dependensi dan pemilik keputusan waktu pengurangan stok invoice.
 
 - [ ] Semua PIC dapat mulai dari contoh payload yang sama.
 
@@ -146,22 +157,22 @@ Siapkan migrasi PostgreSQL dan seed Mochi Hipud yang berisi pelanggan, bahan, re
 
 - [ ] Seed bisa diulang. Salma menerima kebutuhan variabel lingkungan dan langkah setup, tanpa nilai rahasia di repo.
 
-### 3. Desain dan implementasi tampilan tujuh menu
+### 3. Desain dan implementasi tampilan delapan menu
 
 **PIC** Salma · **Target** 24 Des 2026 (WIB)
 
-Buat layout responsif, navigasi, form, tabel dan status UI untuk tujuh menu. Siapkan komponen pratinjau unggahan dan ruang untuk panel agen. Tanggal 24 Desember berlaku untuk rancangan, dilanjutkan penyerahan tampilan secara bertahap.
+Buat layout responsif, navigasi, form, tabel dan status UI untuk delapan menu. Siapkan komponen pratinjau unggahan dan ruang untuk panel agen. Tanggal 24 Desember berlaku untuk rancangan, dilanjutkan penyerahan tampilan secara bertahap.
 
-- [ ] Rancangan tujuh menu tersedia pada 24 Desember.
+- [ ] Rancangan delapan menu tersedia pada 24 Desember.
 - [ ] Empat halaman inti dan data contoh diserahkan ke Raka pada 26 Desember.
-- [ ] Tiga halaman pendukung dan komponen unggahan diserahkan pada 28 Desember.
+- [ ] Empat halaman pendukung dan komponen unggahan diserahkan pada 28 Desember.
 - [ ] Salma mereview tampilan desktop dan ponsel setelah integrasi Raka.
 
 ### 4. API pembelian dan persetujuan server
 
 **PIC** Ratu · **Target** 26 Des 2026 (WIB)
 
-Di backend Rust, validasi sesi/profil dan versi draft. Simpan pembelian, kas, stok, riwayat harga dan audit secara atomik. Amankan retry dengan idempotensi.
+Di backend Rust, buat API daftar/cari/tambah/edit Mitra dan terapkan kontrol sesi/profil dari Rizkia serta validasi versi draft. Simpan pembelian, kas, stok, riwayat harga dan audit secara atomik. Amankan retry dengan idempotensi.
 
 - [ ] Batal tidak mengubah saldo/stok. dua kali Simpan menghasilkan satu transaksi.
 
@@ -185,17 +196,17 @@ Hubungkan tool baca bahan, stok dan resep, tool hitung HPP, dan pembuatan draft 
 
 **PIC** Ratu · **Target** 29 Des 2026 (WIB)
 
-Sediakan terbit invoice, konfirmasi pembayaran penuh, referensi kwitansi dan ringkasan kas. Sediakan persetujuan terpisah untuk pembaruan harga dasar HPP.
+Sediakan penerbitan invoice, penambahan mitra dari draft, konfirmasi penerimaan kas penuh yang sudah terjadi di luar aplikasi, referensi kwitansi dan ringkasan kas. Sediakan persetujuan terpisah untuk pembaruan harga dasar HPP.
 
 - [ ] Invoice belum dibayar tidak menambah kas. pembayaran menambah kas sekali dan menghasilkan bukti bayar terpisah.
 
-### 8. Integrasikan tujuh menu dengan API dan panel agen
+### 8. Integrasikan delapan menu dengan API dan panel agen
 
 **PIC** Raka · **Target** 29 Des 2026 (WIB)
 
-Ambil halaman dan komponen Salma, endpoint Ratu, dan panel agen Rizkia. Dahulukan Pengeluaran, Menu & HPP, Invoice dan Dashboard. Lanjutkan Bahan & Stok, Kas & Laporan, serta Campaign & Diskon. Hubungkan form manual, pratinjau OCR/CSV, campaign/pajak, dan unduhan PDF. Segarkan data terkait setelah transaksi berhasil.
+Ambil halaman dan komponen Salma, endpoint Ratu, dan panel agen Rizkia. Dahulukan Pengeluaran, Menu & HPP, Invoice dan Dashboard. Lanjutkan Mitra, Bahan & Stok, Kas & Laporan, serta Campaign & Diskon. Hubungkan form manual, pratinjau OCR/CSV, campaign/pajak, dan unduhan PDF. Segarkan data terkait setelah transaksi berhasil.
 
-- [ ] Ketujuh menu memakai API nyata dan hasil transaksi konsisten setelah refresh.
+- [ ] Kedelapan menu memakai API nyata dan hasil transaksi konsisten setelah refresh.
 - [ ] Pembelian, stok, simulasi HPP, pembayaran, campaign/pajak dan PDF berfungsi dari layar terkait.
 - [ ] OCR/CSV menampilkan hasil, kesalahan, dan konfirmasi.
 - [ ] Panel agen bisa dibuka dari tiap menu dan alur persetujuan berjalan melalui endpoint Ratu.

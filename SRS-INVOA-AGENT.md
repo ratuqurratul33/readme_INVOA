@@ -11,6 +11,10 @@
 
 ## 1. Tujuan dan batas sistem
 
+Pembayaran dan pengeluaran terjadi di luar INVOA. Pengguna mencatat kas masuk atau keluar yang sudah terjadi. INVOA tidak mengirim uang, menagih lewat payment gateway, atau memproses pembayaran pihak ketiga. Backend Rust milik Ratu menghasilkan PDF invoice dan kwitansi untuk diunduh atau dicetak.
+
+Menu Mitra menjadi tempat utama untuk mencari, menambah, dan mengelola pelanggan serta pemasok. Di formulir invoice, pengguna dapat memilih mitra atau menambah pelanggan tanpa meninggalkan draft. Mitra baru tersimpan di daftar yang sama dan langsung terpilih di invoice.
+
 Sistem membantu pemilik mengelola invoice, pembayaran penuh, kwitansi, pengeluaran, kas, bahan, stok, menu, resep, HPP, food cost, campaign, impor CSV, dan pembacaan bon. AI Agent membantu membaca data, menghitung, menyiapkan draft, serta menjelaskan dampak. Perubahan yang disiapkan AI, CSV, atau OCR memerlukan pratinjau dan konfirmasi pengguna.
 
 Pemasukan dicatat ketika pembayaran invoice diterima, bukan ketika invoice diterbitkan. Invoice belum dibayar tetap dapat dipantau melalui status, tanpa modul piutang. Pembayaran sebagian/cicilan, kwitansi gabungan, multi-profil penuh, hak staf terpisah, integrasi bank, pengiriman pesan otomatis, dan campaign lintas menu yang kompleks berada di luar rilis lomba.
@@ -36,7 +40,7 @@ Kalkulator menu dan website menu yang disebutkan tim menjadi referensi terpisah.
 
 | Komponen | Implementasi awal |
 |---|---|
-| Frontend | React dan TypeScript. Menangani tujuh menu, formulir, panel agen, pratinjau unggahan, dan respons sukses/gagal dari API. |
+| Frontend | React dan TypeScript. Menangani delapan menu, formulir, panel agen, pratinjau unggahan, dan respons sukses/gagal dari API. |
 | Backend | Rust. API HTTP/JSON menangani otorisasi, aturan bisnis, transaksi, audit, tool agen, serta integrasi OCR/CSV dan PDF. Framework HTTP dan pustaka akses database ditetapkan saat setup. |
 | Data dan sesi | PostgreSQL untuk data bisnis dan audit. Backend memeriksa sesi dan profil pada setiap operasi data. Penyedia autentikasi dan penyimpanan objek dapat ditetapkan saat setup. |
 | Transaksi | Operasi yang mengubah beberapa tabel dijalankan dalam satu transaksi database, misalnya lewat fungsi PostgreSQL yang dipanggil server. Gunakan kunci unik untuk mencegah mutasi ganda dan validasi ulang versi rencana saat persetujuan. |
@@ -66,6 +70,7 @@ Rilis lomba menyediakan satu profil usaha sintetis Mochi Hipud dan satu akun dem
 | Pengeluaran | Pengeluaran operasional, pembelian bahan, OCR bon, draft AI, impor CSV terkait |
 | Kas & Laporan | Tempat kas, mutasi kas, laporan arus masuk/keluar dan ringkasan transaksi |
 | Campaign & Diskon | Campaign sederhana dengan periode, menu sasaran, dan diskon per item |
+| Mitra | Daftar, pencarian, tambah/edit pelanggan dan pemasok, serta impor CSV pelanggan |
 
 Avatar AI selalu terlihat dan membuka panel chat dari halaman mana pun. Impor CSV adalah tindakan pada menu yang relevan, bukan menu navigasi tersendiri. Pengaturan profil, mata uang, dan pajak berada pada akun/pengaturan. Dashboard utama tidak menampilkan detail stok, HPP, atau food cost.
 
@@ -74,8 +79,8 @@ Avatar AI selalu terlihat dan membuka panel chat dari halaman mana pun. Impor CS
 | ID | Kebutuhan sistem |
 |---|---|
 | SRS-01 | Sistem menyediakan sesi pemilik demo dan membatasi semua data ke profil aktif. |
-| SRS-02 | Sistem menampilkan tujuh menu utama, avatar AI persisten, dan pengaturan terpisah. |
-| SRS-03 | Sistem mengelola pelanggan, supplier, tempat kas, bahan, menu, resep, serta pengaturan pajak. |
+| SRS-02 | Sistem menampilkan delapan menu utama, avatar AI persisten, dan pengaturan terpisah. |
+| SRS-03 | Sistem mengelola pelanggan dan pemasok dari menu Mitra. Penambahan pelanggan dari invoice memakai API dan data master yang sama serta mempertahankan isi draft. Sistem juga mengelola tempat kas, bahan, menu, resep, dan pengaturan pajak. |
 | SRS-04 | Sistem membuat invoice manual dari pelanggan dan satu atau lebih item menu, dengan nomor unik, tanggal, jatuh tempo, diskon per item, opsi pajak, serta PDF. |
 | SRS-05 | AI dapat menyiapkan draft invoice dengan fungsi pencarian pelanggan/menu dan perhitungan server; pengguna dapat mengubah atau membatalkannya sebelum terbit. |
 | SRS-06 | Sistem menerima pembayaran penuh satu kali untuk invoice terbit/belum dibayar, mengubahnya menjadi Lunas, menambah kas dan pemasukan sekali, serta membuat kwitansi terpisah. |
@@ -102,7 +107,7 @@ Pemilik mengisi data secara manual atau mengimpor CSV pada menu terkait → sist
 
 ### 6.2 Membuat invoice dan menerima pembayaran
 
-Pemilik memilih pelanggan dan item secara manual atau meminta draft AI → sistem menghitung diskon per item, dasar pajak, pajak, dan total → pemilik memeriksa → invoice diterbitkan dan PDF tersedia. Status menjadi Belum Dibayar sampai pembayaran penuh dikonfirmasi. Saat pembayaran diterima, pemilik memilih tempat kas → sistem secara atomik menyimpan pembayaran, menambah kas/pemasukan, mengubah status invoice menjadi Lunas, dan membuat kwitansi PDF. Invoice tetap dapat dibuka. Untuk transaksi tunai langsung, penerbitan invoice dan penerimaan pembayaran berjalan dalam satu tindakan yang disetujui.
+Pemilik membuka invoice dan memilih pelanggan dari Mitra atau menambah pelanggan langsung pada draft. Sistem memakai ID pelanggan dari data master yang sama dan mempertahankan item yang sudah diisi. Pemilik mengisi item secara manual atau meminta draft AI → sistem menghitung diskon per item, dasar pajak, pajak, dan total → pemilik memeriksa → invoice diterbitkan dan PDF tersedia. Status menjadi Belum Dibayar sampai pembayaran penuh dikonfirmasi. Setelah menerima pembayaran di luar aplikasi, pemilik memilih tempat kas dan mencatat penerimaan → sistem secara atomik menyimpan pembayaran, menambah kas/pemasukan, mengubah status invoice menjadi Lunas, dan membuat kwitansi PDF. Invoice tetap dapat dibuka. Untuk transaksi tunai langsung, penerbitan invoice dan penerimaan pembayaran berjalan dalam satu tindakan yang disetujui.
 
 ### 6.3 Mencatat pembelian dan mengevaluasi HPP
 
@@ -233,12 +238,12 @@ Log audit mencatat aksi manual, CSV, OCR, dan AI; pengguna, profil, waktu, refer
 
 | Anggota | Pemilik utama pekerjaan | Keluaran untuk integrasi |
 |---|---|---|
-| Ratu | Backend Rust, keamanan, transaksi PostgreSQL, koordinasi, dokumentasi, dan persetujuan rilis | API bisnis, kontrak dan kode error, bukti transaksi, hasil uji rilis, dan checklist submission |
-| Rizkia | AI Agent, tool calling, pemetaan CSV berbantuan AI, dan panel React/TypeScript | Kontrak tool, panel persetujuan dan bukti uji agen/HITL |
+| Ratu | Backend Rust, pencatatan kas PostgreSQL, PDF invoice/kwitansi, koordinasi, dokumentasi, dan persetujuan rilis | API bisnis, kontrak dan kode error, bukti transaksi, hasil uji rilis, dan checklist submission |
+| Rizkia | Keamanan aplikasi, AI Agent, tool calling, pemetaan CSV berbantuan AI, dan panel React/TypeScript | Kontrak tool, panel persetujuan dan bukti uji agen/HITL |
 | Salma | Desain dan implementasi tampilan, deployment frontend dan backend, poster/QR | Komponen dan halaman, URL Vercel, versi deployment dan bukti build |
-| Raka | Skema, seed, kalkulator, OCR/CSV, dan integrasi tujuh menu | Migrasi, angka pembanding, aplikasi terintegrasi, dan instruksi setup |
+| Raka | Skema, seed, kalkulator, OCR/CSV, dan integrasi delapan menu | Migrasi, angka pembanding, aplikasi terintegrasi, dan instruksi setup |
 
-Salma menyerahkan halaman ke Raka secara bertahap. Ratu menyerahkan API Rust dan Rizkia menyerahkan panel agen. Raka menyiapkan commit kandidat, migrasi, dan seed. Salma menjalankan deployment dan Ratu memverifikasi hasil sebelum menyetujui rilis.
+Rizkia memiliki pekerjaan keamanan, termasuk kebijakan sesi, otorisasi profil, pemeriksaan input, dan uji akses. Ratu menerapkan kontrol yang diberikan Rizkia pada endpoint Rust dan memiliki logika bisnis serta pencetakan PDF. Salma menyerahkan halaman ke Raka secara bertahap. Ratu menyerahkan API Rust dan Rizkia menyerahkan panel agen. Raka menyiapkan commit kandidat, migrasi, dan seed. Salma menjalankan deployment dan Ratu memverifikasi hasil sebelum menyetujui rilis.
 
 Frontend React/TypeScript dan API Rust dikembangkan sebagai komponen terpisah. Salma mengatur URL API untuk frontend. Ratu memeriksa kebijakan akses antarasalan sesuai URL deployment dan menyimpan rahasia pada backend. Langkah build, migrasi, seed dan deployment dicatat bersama repo implementasi setelah hosting backend ditentukan. Versi aplikasi yang diuji juri dicatat bersama video demo dan dokumentasi.
 
@@ -250,6 +255,6 @@ Frontend React/TypeScript dan API Rust dikembangkan sebagai komponen terpisah. S
 | Tiga cara input dan bantuan AI | SRS-05, SRS-14 sampai SRS-17 |
 | HPP dasar yang dikendalikan pemilik | SRS-08 sampai SRS-12, BR-08 sampai BR-11 |
 | Campaign, diskon, pajak | SRS-13, BR-12 sampai BR-13 |
-| Dashboard sederhana dan tujuh menu | SRS-02, SRS-18, BR-16 |
+| Dashboard sederhana dan delapan menu | SRS-02, SRS-18, BR-16 |
 
 **Review Business Owner:** verifikasi cakupan dan alur pengguna. **Review Technical Lead:** putuskan waktu pengurangan stok pada invoice, arsitektur fisik, presisi perhitungan, pilihan integrasi, dan pengendalian transaksi. Catat nama, tanggal, versi, serta keputusan review sebelum SRS berstatus disetujui.

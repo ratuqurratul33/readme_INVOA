@@ -6,6 +6,10 @@
 
 ## 1. Masalah
 
+Pembayaran dan pengeluaran terjadi di luar INVOA. Pengguna mencatat kas masuk atau keluar yang sudah terjadi. INVOA tidak mengirim uang, menagih lewat payment gateway, atau memproses pembayaran pihak ketiga. Backend Rust milik Ratu menghasilkan PDF invoice dan kwitansi untuk diunduh atau dicetak.
+
+Menu Mitra menjadi tempat utama untuk mencari, menambah, dan mengelola pelanggan serta pemasok. Di formulir invoice, pengguna dapat memilih mitra atau menambah pelanggan tanpa meninggalkan draft. Mitra baru tersimpan di daftar yang sama dan langsung terpilih di invoice.
+
 Pemilik UMKM makanan dan minuman kecil sering mencatat invoice, pembayaran, pengeluaran, stok, dan harga menu di tempat berbeda. Saat harga bahan naik, pemilik perlu mengetahui dampaknya pada biaya menu tanpa kehilangan kendali atas HPP yang digunakan untuk menentukan harga jual. Pekerjaan input berulang juga menyita waktu.
 
 **Studi kasus awal:** Mochi Hipud sudah memiliki kalkulator perhitungan menu dan website menu, berdasarkan informasi tim. INVOA mengembangkan alur dari perhitungan biaya menu ke pembelian bahan, stok, kas, keputusan harga, dan invoice. Detail rumus, format ekspor, ketersediaan sumber kode dan akses integrasi perlu diperiksa saat aset tersedia. Hipotesis masalah ini masih perlu diuji lewat wawancara.
@@ -110,7 +114,7 @@ Nilai tersebut masih perlu dibuktikan lewat pengujian pengguna. Tidak ada klaim 
 
 ## 6. Rancangan menu dan skenario nilai utama
 
-### Menu navigasi utama: 7 menu dan avatar AI
+### Menu navigasi utama: 8 menu dan avatar AI
 
 | No. | Menu | Isi utama |
 |---:|---|---|
@@ -121,8 +125,9 @@ Nilai tersebut masih perlu dibuktikan lewat pengujian pengguna. Tidak ada klaim 
 | 5 | Pengeluaran | Pembelian bahan, biaya operasional, input manual/AI, dan draft hasil OCR bon |
 | 6 | Kas & Laporan | Tempat kas, arus masuk/keluar, ringkasan penjualan dan pengeluaran |
 | 7 | Campaign & Diskon | Promosi menu, diskon per item, periode aktif, dan dampaknya pada harga jual |
+| 8 | Mitra | Cari dan kelola pelanggan/pemasok. Impor CSV pelanggan dengan pratinjau. |
 
-Data mitra/pelanggan dapat dikelola dari menu Invoice & Kwitansi, sedangkan supplier dari Bahan & Stok atau Pengeluaran. Tombol impor CSV berada di setiap menu yang memiliki data impor, bukan di navigasi utama. AI Agent tampil sebagai avatar yang selalu tersedia dan membuka panel chat dari halaman mana pun. Pengaturan profil, mata uang, dan pajak berada di menu akun/pengaturan. Detail stok, HPP, dan food cost hanya tampil pada menu terkait, bukan pada dashboard utama. Katalog dari website menu Mochi Hipud menjadi masukan untuk menyiapkan contoh data Menu & HPP.
+Pelanggan dan pemasok memakai data master pada menu Mitra. Invoice dapat menambahkan pelanggan langsung dari draft. Tombol impor CSV berada di setiap menu yang memiliki data impor, bukan di navigasi utama. AI Agent tampil sebagai avatar yang selalu tersedia dan membuka panel chat dari halaman mana pun. Pengaturan profil, mata uang, dan pajak berada di menu akun/pengaturan. Detail stok, HPP, dan food cost hanya tampil pada menu terkait, bukan pada dashboard utama. Katalog dari website menu Mochi Hipud menjadi masukan untuk menyiapkan contoh data Menu & HPP.
 
 ### Skenario utama lomba
 
@@ -144,6 +149,6 @@ Pemilik mengimpor CSV bahan, menu, dan resep dari menu masing-masing. Ia mengung
 | Diskon | Per item; campaign tersedia sebagai menu | Dikonfirmasi pengguna |
 | Cara input | Manual, CSV pada tiap menu, dan AI Agent; OCR untuk bon pembelian | Dikonfirmasi pengguna |
 | HPP dan food cost | Harga awal menjadi dasar HPP; harga pembelian baru memicu peringatan dan simulasi, bukan perubahan otomatis | Dikonfirmasi pengguna |
-| Struktur navigasi | 7 menu utama, avatar AI selalu tersedia, pengaturan terpisah | Disusun dari arahan pengguna; perlu review tampilan |
+| Struktur navigasi | 8 menu utama, avatar AI selalu tersedia, pengaturan terpisah | Disusun dari arahan pengguna; perlu review tampilan |
 
 **Catatan persetujuan:** seluruh pertanyaan produk sebelumnya telah dijawab. Dokumen ini siap ditinjau sebagai satu kesatuan oleh Business Owner. Status persetujuan formal, nama, dan tanggal dicatat setelah review. SRS, FRS, dan NFR telah diselaraskan dengan revisi ini dan siap ditinjau bersama.
