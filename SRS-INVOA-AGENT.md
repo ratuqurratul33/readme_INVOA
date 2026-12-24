@@ -4,8 +4,8 @@
 
 ## Identitas dan status
 
-- **Versi:** 1.2, disusun dari revisi studi kasus Mochi Hipud pada [PRD INVOA AGENT](PRD-INVOA-AGENT.md).
-- **Cakupan:** rilis lomba aplikasi web responsif untuk studi kasus Mochi Hipud, di-deploy ke Vercel.
+- **Versi:** 1.3, disusun dari revisi studi kasus Mochi Hipud pada [PRD INVOA AGENT](PRD-INVOA-AGENT.md).
+- **Cakupan:** rilis lomba aplikasi web responsif untuk studi kasus Mochi Hipud, dengan frontend di Vercel dan API Rust di layanan hosting backend.
 - **Status SRS:** siap ditinjau Business Owner dan Technical Lead; persetujuan SRS belum dicatat.
 - **Dokumen turunan:** [FRS](FRS-INVOA-AGENT.md) dan [NFR](NFR-INVOA-AGENT.md) telah diselaraskan untuk review.
 
@@ -18,7 +18,7 @@ Pemasukan dicatat ketika pembayaran invoice diterima, bukan ketika invoice diter
 ## 2. Konteks dan arsitektur logis
 
 ```text
-Pemilik → UI web Next.js → layanan aplikasi/API → PostgreSQL terkelola
+Pemilik → UI React/TypeScript → API HTTP/JSON Rust → PostgreSQL
                 │                   ├→ kalkulator HPP, invoice, kas, stok
                 │                   ├→ impor CSV dan pembaca OCR bon
                 └→ avatar chat ────→ orkestrator AI → API model AI
@@ -26,7 +26,7 @@ Pemilik → UI web Next.js → layanan aplikasi/API → PostgreSQL terkelola
                                          └→ fungsi baca/hitung dan draft aksi yang diizinkan
 ```
 
-Semua penulisan dilakukan melalui layanan aplikasi yang memvalidasi identitas, profil, input, dan status transaksi. Fungsi manual, AI, CSV, dan OCR menggunakan aturan bisnis yang sama. Penyimpanan persisten berada di database terkelola; tidak mengandalkan filesystem sementara Vercel. Stack awal menggunakan Next.js App Router, TypeScript, Tailwind CSS, Vercel, dan Supabase untuk PostgreSQL, Auth, serta Storage. Penyedia dan model AI dipilih setelah uji tool calling, ekstraksi bon, latensi, dan kuota dengan data sintetis.
+Semua penulisan dilakukan melalui layanan aplikasi yang memvalidasi identitas, profil, input, dan status transaksi. Fungsi manual, AI, CSV, dan OCR menggunakan aturan bisnis yang sama. Penyimpanan persisten berada di database terkelola; Berkas yang perlu disimpan berada di penyimpanan objek privat. Stack rilis menggunakan Rust untuk backend, React dengan TypeScript untuk frontend, dan PostgreSQL untuk data. Penyedia dan model AI dipilih setelah uji tool calling, ekstraksi bon, latensi, dan kuota dengan data sintetis.
 
 ### 2.1 Asal data Mochi Hipud
 
@@ -36,11 +36,12 @@ Kalkulator menu dan website menu yang disebutkan tim menjadi referensi terpisah.
 
 | Komponen | Implementasi awal |
 |---|---|
-| UI dan API | Next.js App Router, TypeScript dan Tailwind CSS. Route Handlers memakai runtime Node.js untuk API bisnis, panggilan model, CSV dan PDF. |
-| Data dan sesi | Supabase PostgreSQL, Auth, dan Storage. API memeriksa sesi dan profil pada setiap operasi data. Berkas bon disimpan pada bucket privat bila persisten diperlukan. |
+| Frontend | React dan TypeScript. Menangani tujuh menu, formulir, panel agen, pratinjau unggahan, dan respons sukses/gagal dari API. |
+| Backend | Rust. API HTTP/JSON menangani otorisasi, aturan bisnis, transaksi, audit, tool agen, serta integrasi OCR/CSV dan PDF. Framework HTTP dan pustaka akses database ditetapkan saat setup. |
+| Data dan sesi | PostgreSQL untuk data bisnis dan audit. Backend memeriksa sesi dan profil pada setiap operasi data. Penyedia autentikasi dan penyimpanan objek dapat ditetapkan saat setup. |
 | Transaksi | Operasi yang mengubah beberapa tabel dijalankan dalam satu transaksi database, misalnya lewat fungsi PostgreSQL yang dipanggil server. Gunakan kunci unik untuk mencegah mutasi ganda dan validasi ulang versi rencana saat persetujuan. |
 | Agent dan OCR | Adapter model di server menyediakan tool baca, hitung, dan buat draft. OCR/vision mengembalikan draft terstruktur. Kalkulator HPP dan total invoice berjalan deterministik di aplikasi. |
-| Hosting | Satu deployment Next.js di Vercel. Preview dan rilis memakai konfigurasi database yang dipisahkan. Landing preview untuk QR dapat dibuka tanpa login, sementara aksi tulis memakai sesi akun demo. |
+| Hosting | Frontend React di Vercel. API Rust dijalankan sebagai layanan terpisah pada hosting yang mendukung container. Preview dan rilis memakai konfigurasi API dan database yang dipisahkan. Landing QR publik, sedangkan akses data bisnis memerlukan sesi. |
 
 ## 3. Aktor dan hak akses
 
@@ -91,7 +92,7 @@ Avatar AI selalu terlihat dan membuka panel chat dari halaman mana pun. Impor CS
 | SRS-17 | Setiap rencana aksi tulis oleh AI/CSV/OCR menampilkan dampak dan hanya dieksekusi setelah persetujuan; rencana tidak boleh dieksekusi dua kali. |
 | SRS-18 | Sistem menampilkan dashboard keuangan/invoice dan laporan kas ringkas dari transaksi yang telah tersimpan. |
 | SRS-19 | Sistem menyimpan audit tindakan: sumber manual/CSV/OCR/AI, aktor yang menyetujui, waktu, perubahan, dan hasil. |
-| SRS-20 | Sistem menyediakan akun dan data sintetis yang dapat digunakan untuk uji aplikasi melalui URL Vercel. |
+| SRS-20 | Sistem menyediakan akun dan data sintetis yang dapat digunakan untuk uji aplikasi melalui URL frontend Vercel yang terhubung ke API Rust. |
 
 ## 6. Alur sistem utama
 
@@ -153,8 +154,9 @@ Pemilik membuat campaign dengan periode, menu sasaran, serta diskon per item →
 | Database PostgreSQL terkelola | Menyimpan data usaha, transaksi, audit, dan referensi berkas | Akses dari backend; backup serta restore mengikuti NFR yang diselaraskan kemudian |
 | API model AI | Memahami perintah, memetakan CSV, menjelaskan hasil, dan menyusun rencana | Angka final dihitung fungsi aplikasi; model tidak mengotorisasi mutasi |
 | Layanan OCR atau model vision | Membaca gambar bon menjadi draft terstruktur | Pengguna mengoreksi dan menyetujui sebelum simpan |
-| Penyimpanan berkas terkelola | Menyimpan bon/PDF bila diperlukan | File tidak disimpan permanen pada filesystem fungsi Vercel |
-| Vercel | Menyajikan web dan API | Rahasia disimpan pada environment server |
+| Penyimpanan berkas terkelola | Menyimpan bon/PDF bila diperlukan | Berkas sensitif memakai akses privat |
+| Vercel | Menyajikan frontend React | Konfigurasi browser hanya memuat URL API dan nilai publik |
+| Hosting backend Rust | Menjalankan API bisnis dan integrasi layanan | Kredensial database dan model disimpan di environment backend |
 | GitHub | Repositori dan deployment | Repositori publik lomba tidak memuat rahasia atau data pribadi nyata |
 
 Tidak ada integrasi pembayaran bank atau pengiriman WhatsApp/email otomatis pada rilis lomba.
@@ -231,14 +233,14 @@ Log audit mencatat aksi manual, CSV, OCR, dan AI; pengguna, profil, waktu, refer
 
 | Anggota | Pemilik utama pekerjaan | Keluaran untuk integrasi |
 |---|---|---|
-| Ratu | Koordinasi, dokumentasi, AI Agent, panel agen, dan persetujuan rilis | Kontrak tool, panel persetujuan, hasil uji dan checklist submission |
-| Rizkia | API bisnis, keamanan, transaksi, audit, invoice dan kwitansi | Endpoint terotorisasi, kode error, dan bukti uji konsistensi |
-| Salma | Desain dan implementasi tampilan, deployment Vercel, poster/QR | Komponen dan halaman, URL Vercel, versi deployment dan bukti build |
+| Ratu | Backend Rust, keamanan, transaksi PostgreSQL, koordinasi, dokumentasi, dan persetujuan rilis | API bisnis, kontrak dan kode error, bukti transaksi, hasil uji rilis, dan checklist submission |
+| Rizkia | AI Agent, tool calling, pemetaan CSV berbantuan AI, dan panel React/TypeScript | Kontrak tool, panel persetujuan dan bukti uji agen/HITL |
+| Salma | Desain dan implementasi tampilan, deployment frontend dan backend, poster/QR | Komponen dan halaman, URL Vercel, versi deployment dan bukti build |
 | Raka | Skema, seed, kalkulator, OCR/CSV, dan integrasi tujuh menu | Migrasi, angka pembanding, aplikasi terintegrasi, dan instruksi setup |
 
-Salma menyerahkan halaman ke Raka secara bertahap. Rizkia menyerahkan API dan Ratu menyerahkan panel agen. Raka menyiapkan commit kandidat, migrasi, dan seed. Salma menjalankan deployment dan Ratu memverifikasi hasil sebelum menyetujui rilis.
+Salma menyerahkan halaman ke Raka secara bertahap. Ratu menyerahkan API Rust dan Rizkia menyerahkan panel agen. Raka menyiapkan commit kandidat, migrasi, dan seed. Salma menjalankan deployment dan Ratu memverifikasi hasil sebelum menyetujui rilis.
 
-Frontend dan API berada dalam satu aplikasi Next.js/TypeScript di Vercel. Prosedur setup, environment, migrasi, seed, dan deployment ada di [README](README.md). Versi aplikasi yang diuji juri dicatat bersama video demo dan dokumentasi.
+Frontend React/TypeScript dan API Rust dikembangkan sebagai komponen terpisah. Salma mengatur URL API untuk frontend. Ratu memeriksa kebijakan akses antarasalan sesuai URL deployment dan menyimpan rahasia pada backend. Langkah build, migrasi, seed dan deployment dicatat bersama repo implementasi setelah hosting backend ditentukan. Versi aplikasi yang diuji juri dicatat bersama video demo dan dokumentasi.
 
 ## 14. Ketertelusuran dan persetujuan
 
