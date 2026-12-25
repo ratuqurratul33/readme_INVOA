@@ -1,0 +1,10 @@
+# Build outputs
+rust/target/
+web/node_modules/
+web/dist/
+*.log
+
+# Local secrets
+.env
+.env.*
+!.env.example
