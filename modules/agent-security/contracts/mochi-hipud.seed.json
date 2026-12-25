@@ -1,0 +1,92 @@
+{
+  "profile": {
+    "id": "profile_mochi_hipud_demo",
+    "name": "Mochi Hipud",
+    "currency": "IDR",
+    "cash_balance_rp": 1000000
+  },
+  "partners": [
+    {
+      "id": "partner_cust_sari",
+      "role": "customer",
+      "name": "Bu Sari",
+      "phone": "081200000001"
+    },
+    {
+      "id": "partner_cust_dini",
+      "role": "customer",
+      "name": "Kak Dini",
+      "phone": "081200000002"
+    },
+    {
+      "id": "partner_supp_jaya",
+      "role": "supplier",
+      "name": "Toko Bahan Jaya",
+      "phone": "081200000010"
+    }
+  ],
+  "ingredients": [
+    {
+      "id": "ing_gula",
+      "name": "Gula Pasir",
+      "category": "Bahan",
+      "base_unit": "g",
+      "stock_base": 5000,
+      "minimum_base": 2000,
+      "base_unit_price_rp": 15,
+      "latest_purchase_price_rp": 15
+    },
+    {
+      "id": "ing_tepung_ketan",
+      "name": "Tepung Ketan",
+      "category": "Bahan",
+      "base_unit": "g",
+      "stock_base": 3000,
+      "minimum_base": 1000,
+      "base_unit_price_rp": 22,
+      "latest_purchase_price_rp": 22
+    },
+    {
+      "id": "ing_box",
+      "name": "Box Mochi Isi 6",
+      "category": "Kemasan",
+      "base_unit": "pcs",
+      "stock_base": 100,
+      "minimum_base": 25,
+      "base_unit_price_rp": 1500,
+      "latest_purchase_price_rp": 1500
+    }
+  ],
+  "menus": [
+    {
+      "id": "menu_mochi_original",
+      "name": "Mochi Original Box",
+      "batch_portions": 10,
+      "selling_price_rp": 20000,
+      "packaging_cost_rp": 1500,
+      "recipe": [
+        { "ingredient_id": "ing_gula", "qty_base": 1000 },
+        { "ingredient_id": "ing_tepung_ketan", "qty_base": 1500 }
+      ]
+    }
+  ],
+  "acceptance_scenario_purchase": {
+    "description": "Pembelian 10 kg gula senilai Rp175.000 (Rp17.500/kg = Rp17,5/g)",
+    "ingredient_id": "ing_gula",
+    "supplier_id": "partner_supp_jaya",
+    "quantity": 10,
+    "unit": "kg",
+    "total_price_rp": 175000,
+    "expected_on_cancel": {
+      "cash_balance_rp": 1000000,
+      "stock_kg": 5,
+      "base_price_per_kg_rp": 15000
+    },
+    "expected_on_confirm_once_or_twice": {
+      "cash_balance_rp": 825000,
+      "stock_kg": 15,
+      "base_price_per_kg_rp": 15000,
+      "simulated_purchase_price_per_kg_rp": 17500
+    }
+  }
+}
