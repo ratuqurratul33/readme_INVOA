@@ -72,7 +72,10 @@ pub(crate) fn scale_f64(value: f64, scale: i128, label: &str) -> Result<i128, Ca
     Ok(scaled.round() as i128)
 }
 
-pub(crate) fn div_round_half_up(numerator: i128, denominator: i128) -> Result<i128, CalculationError> {
+pub(crate) fn div_round_half_up(
+    numerator: i128,
+    denominator: i128,
+) -> Result<i128, CalculationError> {
     if denominator <= 0 {
         return Err(CalculationError::new(
             ErrorCode::InvalidInput,
@@ -91,7 +94,10 @@ pub(crate) fn div_round_half_up(numerator: i128, denominator: i128) -> Result<i1
     Ok(adjusted / denominator)
 }
 
-pub(crate) fn div_ceil_positive(numerator: i128, denominator: i128) -> Result<i128, CalculationError> {
+pub(crate) fn div_ceil_positive(
+    numerator: i128,
+    denominator: i128,
+) -> Result<i128, CalculationError> {
     if numerator < 0 || denominator <= 0 {
         return Err(CalculationError::new(
             ErrorCode::InvalidInput,
@@ -135,9 +141,11 @@ pub fn convert_to_base_scaled(
             "Jumlah bahan terlalu kecil setelah pembulatan presisi 0,001.",
         ));
     }
-    raw_scaled.checked_mul(from.factor_to_base()).ok_or_else(|| {
-        CalculationError::new(ErrorCode::InvalidInput, "Jumlah bahan melebihi batas.")
-    })
+    raw_scaled
+        .checked_mul(from.factor_to_base())
+        .ok_or_else(|| {
+            CalculationError::new(ErrorCode::InvalidInput, "Jumlah bahan melebihi batas.")
+        })
 }
 
 /// Computes rupiah price per base unit scaled by `PRICE_SCALE` (matches NUMERIC(14,4)).
@@ -207,33 +215,48 @@ mod tests {
         assert_eq!(Unit::parse("buah").unwrap(), Unit::Pcs);
         assert_eq!(Unit::parse("box").unwrap(), Unit::Pcs);
         assert_eq!(Unit::parse("bungkus").unwrap(), Unit::Pcs);
-        assert_eq!(Unit::parse("unknown").unwrap_err().code, ErrorCode::UnitMismatch);
+        assert_eq!(
+            Unit::parse("unknown").unwrap_err().code,
+            ErrorCode::UnitMismatch
+        );
     }
 
     #[test]
     fn rejects_unit_mismatch_and_invalid_numeric_inputs() {
         assert_eq!(
-            convert_to_base_scaled(1.0, Unit::Kg, BaseUnit::Ml).unwrap_err().code,
+            convert_to_base_scaled(1.0, Unit::Kg, BaseUnit::Ml)
+                .unwrap_err()
+                .code,
             ErrorCode::UnitMismatch
         );
         assert_eq!(
-            convert_to_base_scaled(0.0, Unit::G, BaseUnit::G).unwrap_err().code,
+            convert_to_base_scaled(0.0, Unit::G, BaseUnit::G)
+                .unwrap_err()
+                .code,
             ErrorCode::InvalidInput
         );
         assert_eq!(
-            convert_to_base_scaled(f64::NAN, Unit::G, BaseUnit::G).unwrap_err().code,
+            convert_to_base_scaled(f64::NAN, Unit::G, BaseUnit::G)
+                .unwrap_err()
+                .code,
             ErrorCode::InvalidInput
         );
         assert_eq!(
-            convert_to_base_scaled(f64::INFINITY, Unit::G, BaseUnit::G).unwrap_err().code,
+            convert_to_base_scaled(f64::INFINITY, Unit::G, BaseUnit::G)
+                .unwrap_err()
+                .code,
             ErrorCode::InvalidInput
         );
         assert_eq!(
-            unit_price_per_base_scaled(0, 1.0, Unit::Kg, BaseUnit::G).unwrap_err().code,
+            unit_price_per_base_scaled(0, 1.0, Unit::Kg, BaseUnit::G)
+                .unwrap_err()
+                .code,
             ErrorCode::InvalidInput
         );
         assert_eq!(
-            unit_price_per_base_scaled(-500, 1.0, Unit::Kg, BaseUnit::G).unwrap_err().code,
+            unit_price_per_base_scaled(-500, 1.0, Unit::Kg, BaseUnit::G)
+                .unwrap_err()
+                .code,
             ErrorCode::InvalidInput
         );
     }

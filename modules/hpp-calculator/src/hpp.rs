@@ -53,7 +53,10 @@ fn validate_positive_price_scaled(value: f64, label: &str) -> Result<i128, Calcu
 
 fn checked_i64(value: i128, label: &str) -> Result<i64, CalculationError> {
     i64::try_from(value).map_err(|_| {
-        CalculationError::new(ErrorCode::InvalidInput, format!("{label} melebihi batas i64."))
+        CalculationError::new(
+            ErrorCode::InvalidInput,
+            format!("{label} melebihi batas i64."),
+        )
     })
 }
 
@@ -87,13 +90,19 @@ fn build_snapshot(
         if !comp.batch_portions.is_finite() || comp.batch_portions <= 0.0 {
             return Err(CalculationError::new(
                 ErrorCode::CostDataIncomplete,
-                format!("Hasil batch komponen '{}' harus lebih besar dari nol.", comp.name),
+                format!(
+                    "Hasil batch komponen '{}' harus lebih besar dari nol.",
+                    comp.name
+                ),
             ));
         }
         if !comp.portions_per_menu.is_finite() || comp.portions_per_menu <= 0.0 {
             return Err(CalculationError::new(
                 ErrorCode::CostDataIncomplete,
-                format!("Porsi per menu komponen '{}' harus lebih besar dari nol.", comp.name),
+                format!(
+                    "Porsi per menu komponen '{}' harus lebih besar dari nol.",
+                    comp.name
+                ),
             ));
         }
 
@@ -103,7 +112,10 @@ fn build_snapshot(
         if batch_portions_scaled <= 0 || portions_per_menu_scaled <= 0 {
             return Err(CalculationError::new(
                 ErrorCode::CostDataIncomplete,
-                format!("Nilai batch atau porsi komponen '{}' terlalu kecil.", comp.name),
+                format!(
+                    "Nilai batch atau porsi komponen '{}' terlalu kecil.",
+                    comp.name
+                ),
             ));
         }
 
@@ -133,14 +145,15 @@ fn build_snapshot(
             let override_price = overrides_scaled.and_then(|m| m.get(ing.id.as_str()).copied());
             let used_price_scaled = override_price.unwrap_or(active_price_scaled);
 
-            let line_batch_num = qty_base_scaled
-                .checked_mul(used_price_scaled)
-                .ok_or_else(|| {
-                    CalculationError::new(
-                        ErrorCode::InvalidInput,
-                        "Biaya baris resep melebihi batas.",
-                    )
-                })?;
+            let line_batch_num =
+                qty_base_scaled
+                    .checked_mul(used_price_scaled)
+                    .ok_or_else(|| {
+                        CalculationError::new(
+                            ErrorCode::InvalidInput,
+                            "Biaya baris resep melebihi batas.",
+                        )
+                    })?;
             comp_batch_num = comp_batch_num.checked_add(line_batch_num).ok_or_else(|| {
                 CalculationError::new(ErrorCode::InvalidInput, "Biaya batch melebihi batas.")
             })?;
@@ -149,14 +162,12 @@ fn build_snapshot(
                 div_round_half_up(line_batch_num, COST_NUM_SCALE)?,
                 "Biaya bahan per batch",
             )?;
-            let line_per_portion_num = line_batch_num
-                .checked_mul(QTY_SCALE)
-                .ok_or_else(|| {
-                    CalculationError::new(
-                        ErrorCode::InvalidInput,
-                        "Biaya bahan per porsi melebihi batas.",
-                    )
-                })?;
+            let line_per_portion_num = line_batch_num.checked_mul(QTY_SCALE).ok_or_else(|| {
+                CalculationError::new(
+                    ErrorCode::InvalidInput,
+                    "Biaya bahan per porsi melebihi batas.",
+                )
+            })?;
             let line_per_comp_portion_num =
                 div_round_half_up(line_per_portion_num, batch_portions_scaled)?;
             let line_per_menu_num = div_round_half_up(
@@ -224,7 +235,10 @@ fn build_snapshot(
         total_menu_comp_num = total_menu_comp_num
             .checked_add(per_menu_num)
             .ok_or_else(|| {
-                CalculationError::new(ErrorCode::InvalidInput, "Total biaya komponen melebihi batas.")
+                CalculationError::new(
+                    ErrorCode::InvalidInput,
+                    "Total biaya komponen melebihi batas.",
+                )
             })?;
 
         batch_breakdown.push(BatchBreakdown {
@@ -246,11 +260,16 @@ fn build_snapshot(
         .checked_add(request.packaging_cost_rp)
         .and_then(|v| v.checked_add(request.direct_other_cost_rp))
         .ok_or_else(|| {
-            CalculationError::new(ErrorCode::InvalidInput, "Total HPP per porsi melebihi batas.")
+            CalculationError::new(
+                ErrorCode::InvalidInput,
+                "Total HPP per porsi melebihi batas.",
+            )
         })?;
-    let gross_profit_rp = selling_price_rp.checked_sub(hpp_per_portion_rp).ok_or_else(|| {
-        CalculationError::new(ErrorCode::InvalidInput, "Selisih margin melebihi batas.")
-    })?;
+    let gross_profit_rp = selling_price_rp
+        .checked_sub(hpp_per_portion_rp)
+        .ok_or_else(|| {
+            CalculationError::new(ErrorCode::InvalidInput, "Selisih margin melebihi batas.")
+        })?;
 
     Ok(HppSnapshot {
         batch_breakdown,
@@ -402,22 +421,23 @@ pub fn calculate_menu_hpp(request: &MenuHppRequest) -> Result<MenuHppReport, Cal
         HashMap::with_capacity(request.simulation.ingredient_price_overrides.len());
     let mut requires_separate_hpp_approval = false;
     for ov in &request.simulation.ingredient_price_overrides {
-        let &(_, active_price_scaled) = ingredient_map
-            .get(ov.ingredient_id.as_str())
-            .ok_or_else(|| {
-                CalculationError::new(
-                    ErrorCode::IngredientNotFound,
-                    format!(
-                        "Bahan simulasi '{}' tidak ditemukan.",
-                        ov.ingredient_id
-                    ),
-                )
-            })?;
+        let &(_, active_price_scaled) =
+            ingredient_map
+                .get(ov.ingredient_id.as_str())
+                .ok_or_else(|| {
+                    CalculationError::new(
+                        ErrorCode::IngredientNotFound,
+                        format!("Bahan simulasi '{}' tidak ditemukan.", ov.ingredient_id),
+                    )
+                })?;
         let sim_scaled = validate_positive_price_scaled(
             ov.unit_price_rp,
             &format!("Harga simulasi bahan '{}'", ov.ingredient_id),
         )?;
-        if overrides_scaled.insert(ov.ingredient_id.as_str(), sim_scaled).is_some() {
+        if overrides_scaled
+            .insert(ov.ingredient_id.as_str(), sim_scaled)
+            .is_some()
+        {
             return Err(CalculationError::new(
                 ErrorCode::InvalidInput,
                 format!("Override simulasi bahan '{}' duplikat.", ov.ingredient_id),
