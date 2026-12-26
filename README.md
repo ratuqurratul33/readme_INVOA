@@ -46,10 +46,10 @@ Data lokal tidak dibuat di branch `main`; seed dan fixture dikerjakan pada branc
 
 ## Dokumen produk
 
-- [PRD](Doc%20%26%20Spec/PRD-INVOA-AGENT.md)
-- [SRS](Doc%20%26%20Spec/SRS-INVOA-AGENT.md)
+- [PRD](product-specs/PRD-INVOA-AGENT.md)
+- [SRS](product-specs/SRS-INVOA-AGENT.md)
 
-PRD menetapkan cakupan dan SRS merinci kebutuhan sistem. Lihat [FRS](Doc%20%26%20Spec/FRS-INVOA-AGENT.md), [NFR](Doc%20%26%20Spec/NFR-INVOA-AGENT.md), dan [Kanban](Doc%20%26%20Spec/KANBAN-INVOA.md) untuk skenario uji, target mutu, dan pembagian kerja.
+PRD menetapkan cakupan dan SRS merinci kebutuhan sistem. Lihat [FRS](product-specs/FRS-INVOA-AGENT.md), [NFR](product-specs/NFR-INVOA-AGENT.md), dan [Kanban](product-specs/KANBAN-INVOA.md) untuk skenario uji, target mutu, dan pembagian kerja.
 
 - [Frontend Requirements](docs/requirements/fe-requirements.md)
 - [Backend Requirements](docs/requirements/be-requirements.md)
