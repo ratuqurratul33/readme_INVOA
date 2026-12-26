@@ -1,0 +1,45 @@
+name: INVOA Agent Module CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  rust-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Lint with Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Run Rust unit tests
+        run: cargo test
+
+  web-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install web dependencies
+        working-directory: web
+        run: npm install --no-audit --no-fund
+      - name: TypeScript strict typecheck
+        working-directory: web
+        run: npx tsc --noEmit
+      - name: Run module and CSV tests
+        run: node --test tests/module.test.mjs tests/csv.test.mjs
