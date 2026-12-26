@@ -29,12 +29,19 @@ function loadEnvFile(filePath) {
 }
 
 function getConnectionConfig() {
-  loadEnvFile(path.join(moduleRoot, ".env"));
+  const repoRoot = path.resolve(moduleRoot, "..", "..");
+  loadEnvFile(path.join(repoRoot, ".env.local"));
+  loadEnvFile(path.join(repoRoot, ".env"));
   loadEnvFile(path.join(moduleRoot, ".env.local"));
-  const urlString = process.env.DATABASE_URL_DIRECT || process.env.DATABASE_URL;
+  loadEnvFile(path.join(moduleRoot, ".env"));
+  // Migrations/seed/reset require direct (unpooled) connections per Neon best practices.
+  const urlString =
+    process.env.DATABASE_URL_UNPOOLED ||
+    process.env.DATABASE_URL_DIRECT ||
+    process.env.DATABASE_URL;
   if (!urlString) {
     throw new Error(
-      "DATABASE_URL atau DATABASE_URL_DIRECT belum diatur. Salin modules/data-hpp/.env.example menjadi .env lalu isi URL Neon atau PostgreSQL lokal.",
+      "DATABASE_URL_UNPOOLED, DATABASE_URL_DIRECT, atau DATABASE_URL belum diatur. Jalankan `neon deploy` atau salin modules/data-hpp/.env.example menjadi .env.",
     );
   }
   if (urlString.includes("<user>") || urlString.includes("<endpoint>")) {
