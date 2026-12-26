@@ -90,7 +90,7 @@ pub struct MenuSnapshot {
 }
 
 /// Read-only snapshot of an isolated business profile used during OCR/CSV preview and validation.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProfileContext {
     pub profile_id: String,
     pub partners: Vec<PartnerSnapshot>,

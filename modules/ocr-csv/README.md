@@ -41,3 +41,23 @@ docker run --rm -v "$(pwd):/work" -w /work rust:latest bash -c \
 ## Fixture Pengujian
 
 Folder `tests/fixtures/` menyalin fixture sintetis bersama dari PR #18 (`customers.csv`, `materials.csv`, `recipes.csv`, `invoices.csv`, `expenses.csv`, `bon-gula-10kg.svg`, `bon-gula-10kg.expected.json`) agar pengujian integrasi berjalan mandiri sebelum PR #18 di-merge.
+
+## Penyimpanan PostgreSQL untuk #12
+
+Aktifkan fitur Cargo `postgres` dan gunakan skema PR #18. Backend menyediakan `postgres::Client` dengan TLS terverifikasi untuk Neon. Jalankan adapter sinkron di worker blocking bila server memakai Tokio.
+
+1. Ambil identitas pemilik dan profil dari sesi server. Buat `PostgresImportStore::new(&mut client, profile_id, owner_id, default_cash_id)`. Gunakan `store.context()?` saat membuat pratinjau.
+2. Simpan versi terbaru draft atau pratinjau di sisi server. Klien hanya mengirim ID, versi, dan kunci idempotensi. Ambil objek yang masih aktif dari server sebelum memanggil `store.confirm_purchase(&draft, version, key)?` atau `store.confirm_csv(&preview, version, key)?`. Gunakan ID unik lintas profil. Pembatalan dan revisi sebelum konfirmasi tetap tanggung jawab backend.
+3. Adapter mengunci profil saat konfirmasi dan menyimpan hasil bersama audit. Gunakan kunci yang sama untuk mencoba ulang permintaan yang sama setelah gangguan koneksi. Pertahankan audit selama jendela percobaan ulang.
+4. Impor resep membuat menu baru dengan harga jual dan bahan yang sudah terdaftar. Invoice historis membutuhkan tanggal, jumlah, harga, dan satu pelanggan yang cocok. Pengeluaran membutuhkan tanggal. Lengkapi data ini sebelum konfirmasi. Kegagalan penulisan membatalkan seluruh transaksi.
+
+### Tes integrasi lokal
+
+Gunakan database PostgreSQL sementara tanpa data pengguna. Tes membuat skema unik per kasus dan meninggalkannya untuk diperiksa sampai database sementara dibuang. Koneksi tes lokal menggunakan `NoTls`. Atur `TEST_DB` ke URL database tersebut dan `DATA_HPP` ke direktori `modules/data-hpp` dari PR #18 (default `../data-hpp`). Jalankan dari direktori crate.
+
+```sh
+cargo test --all-features
+cargo test --features postgres --test postgres -- --ignored
+cargo clippy --all-features --all-targets -- -D warnings
+cargo fmt --check
+```

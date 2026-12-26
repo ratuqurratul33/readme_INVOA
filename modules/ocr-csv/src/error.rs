@@ -12,6 +12,7 @@ pub enum ErrorCode {
     ConflictVersion,
     DuplicateRequest,
     InsufficientBalance,
+    StorageUnavailable,
     OcrUnavailable,
     NeedsCorrection,
 }

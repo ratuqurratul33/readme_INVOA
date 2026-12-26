@@ -33,3 +33,8 @@ pub use units::{
     parse_rupiah_int, parse_scaled_decimal, parse_unit, scaled_price_to_per_kilo,
     unit_price_per_base_scaled,
 };
+
+#[cfg(feature = "postgres")]
+mod postgres_store;
+#[cfg(feature = "postgres")]
+pub use postgres_store::PostgresImportStore;
