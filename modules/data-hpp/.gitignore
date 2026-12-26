@@ -1,0 +1,6 @@
+.env
+.env.local
+.env.*.local
+scripts/node_modules/
+rust/target/
+*.log

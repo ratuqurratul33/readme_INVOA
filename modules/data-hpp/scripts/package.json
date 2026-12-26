@@ -1,0 +1,18 @@
+{
+  "name": "invoa-data-hpp-scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Database migration, seed, reset, verification runner and static tests for INVOA Wave 1",
+  "scripts": {
+    "db:check": "node db.mjs check",
+    "db:migrate": "node db.mjs migrate",
+    "db:seed": "node db.mjs seed",
+    "db:reset": "node db.mjs reset",
+    "db:verify": "node db.mjs verify",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}

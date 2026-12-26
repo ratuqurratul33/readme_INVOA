@@ -1,0 +1,46 @@
+{
+  "profile_id": "profile_mochi_hipud_demo",
+  "currency": "IDR",
+  "mochi_original_box": {
+    "menu_id": "menu_mochi_original",
+    "batch_portions": 10,
+    "selling_price_rp": 20000,
+    "packaging_cost_rp": 1500,
+    "active_batch_cost_rp": 48000,
+    "active_component_cost_per_portion_rp": 4800,
+    "active_hpp_rp": 6300,
+    "active_food_cost_pct": 31.5,
+    "active_gross_margin_pct": 68.5,
+    "simulated_gula_price_per_base_rp": 17.5,
+    "simulated_batch_cost_rp": 50500,
+    "simulated_component_cost_per_portion_rp": 5050,
+    "simulated_hpp_rp": 6550,
+    "simulated_food_cost_pct": 32.75,
+    "simulated_gross_margin_pct": 67.25
+  },
+  "purchase_scenario": {
+    "ingredient_id": "ing_gula",
+    "supplier_id": "partner_supp_jaya",
+    "quantity": 10,
+    "unit": "kg",
+    "total_price_rp": 175000,
+    "cash_before_rp": 1000000,
+    "cash_after_rp": 825000,
+    "stock_before_base": 5000,
+    "stock_after_base": 15000,
+    "active_base_price_per_kg_rp": 15000,
+    "simulated_purchase_price_per_kg_rp": 17500,
+    "requires_separate_hpp_approval": true
+  },
+  "srs_11_3_example": {
+    "gula_qty_g": 150,
+    "gula_price_per_g_rp": 20,
+    "gula_batch_cost_rp": 3000,
+    "batch_portions": 20,
+    "gula_cost_per_portion_rp": 150,
+    "hpp_per_portion_rp": 6760,
+    "selling_price_rp": 15000,
+    "food_cost_pct": 45.07,
+    "gross_margin_pct": 54.93
+  }
+}
