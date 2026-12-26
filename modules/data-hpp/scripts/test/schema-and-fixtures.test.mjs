@@ -175,3 +175,92 @@ test("env example documents Neon pooled and direct URLs without secrets", () => 
   assert.match(env, /^DEMO_PROFILE_ID=profile_mochi_hipud_demo$/m);
   assert.doesNotMatch(env, /npg_[A-Za-z0-9]{10,}/, "must not contain real Neon tokens");
 });
+
+const CSV_SPEC = {
+  "customers.csv": "Pelanggan,Telepon",
+  "materials.csv": "Bahan,Kategori,Satuan,Stok,Harga dasar,Tanggal",
+  "recipes.csv": "Menu,Porsi,Harga jual,Bahan,Jumlah,Satuan",
+  "invoices.csv": "Nomor,Pelanggan,Tanggal,Item,Jumlah,Harga,Total,Status",
+  "expenses.csv": "Biaya,Tanggal,Total,Kas",
+};
+
+test("all five CSV samples match PR #17 headers and cover valid, duplicate, and error cases", () => {
+  const csvDir = path.join(moduleRoot, "fixtures", "csv");
+  for (const [filename, expectedHeader] of Object.entries(CSV_SPEC)) {
+    const filePath = path.join(csvDir, filename);
+    assert.ok(fs.existsSync(filePath), `missing CSV fixture ${filename}`);
+    const lines = fs
+      .readFileSync(filePath, "utf8")
+      .trim()
+      .split(/\r?\n/);
+    assert.equal(lines[0], expectedHeader, `header mismatch in ${filename}`);
+    assert.ok(
+      lines.length >= 4,
+      `${filename} must contain header plus valid, duplicate, and error rows`,
+    );
+  }
+
+  const invoicesText = fs.readFileSync(
+    path.join(csvDir, "invoices.csv"),
+    "utf8",
+  );
+  assert.match(
+    invoicesText,
+    /\bLunas\b/,
+    "invoices.csv must include a historical Lunas row for BR-15 testing",
+  );
+  assert.match(
+    invoicesText,
+    /INV-HIST-001[\s\S]*INV-HIST-001/,
+    "invoices.csv must include a duplicate invoice number row",
+  );
+});
+
+test("synthetic receipt SVG and expected JSON match Mochi Hipud purchase scenario", () => {
+  const svgPath = path.join(moduleRoot, "fixtures", "receipts", "bon-gula-10kg.svg");
+  const jsonPath = path.join(
+    moduleRoot,
+    "fixtures",
+    "receipts",
+    "bon-gula-10kg.expected.json",
+  );
+  assert.ok(fs.existsSync(svgPath), "bon-gula-10kg.svg must exist");
+  assert.ok(fs.existsSync(jsonPath), "bon-gula-10kg.expected.json must exist");
+
+  const svg = fs.readFileSync(svgPath, "utf8");
+  for (const token of ["Toko Bahan Jaya", "Gula Pasir", "10 kg", "175.000"]) {
+    assert.ok(svg.includes(token), `receipt SVG missing token: ${token}`);
+  }
+
+  const expected = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+  assert.equal(expected.ingredient_id, "ing_gula");
+  assert.equal(expected.supplier_id, "partner_supp_jaya");
+  assert.equal(expected.quantity, 10);
+  assert.equal(expected.unit, "kg");
+  assert.equal(expected.total_price_rp, 175000);
+});
+
+test("comparison dataset matches PR #17 seed math and SRS 11.3 worked example", () => {
+  const datasetPath = path.join(
+    moduleRoot,
+    "contracts",
+    "comparison-dataset.json",
+  );
+  assert.ok(fs.existsSync(datasetPath), "comparison-dataset.json must exist");
+  const ds = JSON.parse(fs.readFileSync(datasetPath, "utf8"));
+
+  assert.equal(ds.mochi_original_box.active_hpp_rp, 6300);
+  assert.equal(ds.mochi_original_box.active_food_cost_pct, 31.5);
+  assert.equal(ds.mochi_original_box.active_gross_margin_pct, 68.5);
+  assert.equal(ds.mochi_original_box.simulated_hpp_rp, 6550);
+  assert.equal(ds.mochi_original_box.simulated_food_cost_pct, 32.75);
+  assert.equal(ds.mochi_original_box.simulated_gross_margin_pct, 67.25);
+  assert.equal(ds.purchase_scenario.cash_before_rp, 1000000);
+  assert.equal(ds.purchase_scenario.cash_after_rp, 825000);
+  assert.equal(ds.purchase_scenario.stock_before_base, 5000);
+  assert.equal(ds.purchase_scenario.stock_after_base, 15000);
+  assert.equal(ds.srs_11_3_example.hpp_per_portion_rp, 6760);
+  assert.equal(ds.srs_11_3_example.selling_price_rp, 15000);
+  assert.equal(ds.srs_11_3_example.food_cost_pct, 45.07);
+  assert.equal(ds.srs_11_3_example.gross_margin_pct, 54.93);
+});
