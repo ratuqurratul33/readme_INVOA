@@ -51,6 +51,8 @@ Aktifkan fitur Cargo `postgres` dan gunakan skema PR #18. Backend menyediakan `p
 3. Adapter mengunci profil saat konfirmasi dan menyimpan hasil bersama audit. Gunakan kunci yang sama untuk mencoba ulang permintaan yang sama setelah gangguan koneksi. Pertahankan audit selama jendela percobaan ulang.
 4. Impor resep membuat menu baru dengan harga jual dan bahan yang sudah terdaftar. Invoice historis membutuhkan tanggal, jumlah, harga, dan satu pelanggan yang cocok. Pengeluaran membutuhkan tanggal. Lengkapi data ini sebelum konfirmasi. Kegagalan penulisan membatalkan seluruh transaksi.
 
+Untuk pengeluaran berjalan, tampilkan saldo sebelum dan sesudah dari `impact.cash_by_account` berdasarkan ID rekening. Jika satu berkas memakai beberapa rekening, `cash_before_rp` dan `cash_after_rp` tidak dikirim. Total perubahan tetap tersedia di `cash_delta_rp`.
+
 ### Tes integrasi lokal
 
 Gunakan database PostgreSQL sementara tanpa data pengguna. Tes membuat skema unik per kasus dan meninggalkannya untuk diperiksa sampai database sementara dibuang. Koneksi tes lokal menggunakan `NoTls`. Atur `TEST_DB` ke URL database tersebut dan `DATA_HPP` ke direktori `modules/data-hpp` dari PR #18 (default `../data-hpp`). Jalankan dari direktori crate.

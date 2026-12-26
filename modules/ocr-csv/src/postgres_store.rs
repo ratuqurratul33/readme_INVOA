@@ -95,9 +95,34 @@ impl<'a> PostgresImportStore<'a> {
         {
             return Err(OcrCsvError::forbidden_profile());
         }
-        let replay=tx.query_opt("SELECT after_json FROM audit_logs WHERE profile_id=$1 AND source_channel=$2 AND trace_id=$3 AND outcome='success' AND action IN ('confirm_csv_import','confirm_ocr_purchase')",&[&p,&channel,&key.trim()])?
-            .map(|row|row.get::<_,Value>(0));
-        let ctx = snapshot(&mut tx, p, self.cash)?;
+        let replay = tx
+            .query_opt(
+                "SELECT coalesce(after_json, '{}'::jsonb)
+             FROM audit_logs
+             WHERE profile_id=$1
+             AND source_channel=$2
+             AND trace_id=$3
+             AND outcome='success'
+             AND action IN ('confirm_csv_import', 'confirm_ocr_purchase')",
+                &[&p, &channel, &key.trim()],
+            )?
+            .map(|row| row.get::<_, Value>(0));
+        let ctx = if replay.is_some() {
+            // Authorized retries only need the committed result, even if the account is now inactive.
+            ProfileContext::default()
+        } else {
+            if channel == "csv" {
+                tx.query(
+                    "SELECT id
+                     FROM cash_accounts
+                     WHERE profile_id=$1
+                     AND is_active
+                     ORDER BY id FOR UPDATE",
+                    &[&p],
+                )?;
+            }
+            snapshot(&mut tx, p, self.cash)?
+        };
         Ok(Sink {
             tx,
             ctx,
@@ -162,9 +187,25 @@ fn snapshot(tx: &mut Transaction<'_>, p: &str, cash: &str) -> Result<ProfileCont
         }
         ctx.partners.push(partner);
     }
-    for r in tx.query("SELECT id,name,category,base_unit,(stock_base*1000)::bigint,(base_unit_price_rp*10000)::bigint,(latest_purchase_price_rp*10000)::bigint FROM ingredients WHERE profile_id=$1 AND is_active",&[&p])?{
-        let ingredient=IngredientSnapshot{id:r.get(0),name:r.get(1),category:r.get(2),base_unit:parse_unit(r.get(3))?.base_unit(),stock_base_scaled:r.get(4),base_unit_price_scaled:r.get(5),latest_purchase_price_scaled:r.get(6)};
-        ctx.existing_material_names.insert(normalize_key(&ingredient.name));
+    for r in tx.query(
+        "SELECT id, name, category, base_unit, (stock_base*1000)::bigint,
+             (base_unit_price_rp*10000)::bigint, (latest_purchase_price_rp*10000)::bigint
+         FROM ingredients
+         WHERE profile_id=$1
+         AND is_active",
+        &[&p],
+    )? {
+        let ingredient = IngredientSnapshot {
+            id: r.get(0),
+            name: r.get(1),
+            category: r.get(2),
+            base_unit: parse_unit(r.get(3))?.base_unit(),
+            stock_base_scaled: r.get(4),
+            base_unit_price_scaled: r.get(5),
+            latest_purchase_price_scaled: r.get(6),
+        };
+        ctx.existing_material_names
+            .insert(normalize_key(&ingredient.name));
         ctx.ingredients.push(ingredient);
     }
     csv::load_keys(tx, &mut ctx)?;
@@ -181,11 +222,25 @@ impl Sink<'_> {
         date: &str,
     ) -> Result<()> {
         let p = &self.ctx.profile_id;
-        if self.tx.execute("UPDATE cash_accounts SET balance_rp=balance_rp-$3 WHERE profile_id=$1 AND id=$2 AND is_active AND balance_rp >= $3",&[p,&account,&amount])?!=1{
-            return Err(OcrCsvError::new(ErrorCode::InsufficientBalance,"Saldo kas tidak cukup."));
+        if self.tx.execute(
+            "UPDATE cash_accounts SET balance_rp=balance_rp-$3
+             WHERE profile_id=$1
+             AND id=$2
+             AND is_active
+             AND balance_rp >= $3",
+            &[p, &account, &amount],
+        )? != 1
+        {
+            return Err(OcrCsvError::new(
+                ErrorCode::InsufficientBalance,
+                "Saldo kas tidak cukup.",
+            ));
         }
-        self.tx.execute("INSERT INTO cash_movements(id,profile_id,cash_account_id,direction,amount_rp,source_type,source_id,occurred_at)
-        VALUES(gen_random_uuid()::text,$1,$2,'out',$3,$4,$5,$6::text::date)",&[p,&account,&amount,&kind,&id,&date])?;
+        self.tx.execute(
+            "INSERT INTO cash_movements(id, profile_id, cash_account_id, direction, amount_rp,
+                 source_type, source_id, occurred_at) VALUES(gen_random_uuid()::text, $1, $2, 'out', $3,
+                 $4, $5, $6::text::date)",
+            &[p,&account,&amount,&kind,&id,&date])?;
         Ok(())
     }
 }
@@ -207,8 +262,8 @@ impl PurchaseApprovalSink for Sink<'_> {
             .tx
             .query_opt(
                 "SELECT 1 FROM audit_logs WHERE profile_id=$1 AND action='confirm_ocr_purchase'
-            AND (after_json->'draft'->>'id'=$2 OR after_json->>'receipt'=$3) LIMIT 1",
-                &[&p, &d.id, &receipt],
+            AND (after_json->'draft'->>'id'=$2 OR (after_json->>'receipt'=$3 AND after_json->'draft'->>'supplier_id'=$4)) LIMIT 1",
+                &[&p, &d.id, &receipt, &d.supplier_id],
             )?
             .is_some()
         {
@@ -236,25 +291,76 @@ impl PurchaseApprovalSink for Sink<'_> {
         {
             return Err(invalid());
         }
-        if self.tx.query_opt("SELECT id FROM cash_accounts WHERE profile_id=$1 AND id=$2 AND balance_rp=$3 FOR UPDATE",&[&p,&d.cash_account_id,&impact.cash_before_rp])?.is_none(){return Err(stale())}
-        let id:String=self.tx.query_one("INSERT INTO purchases(id,profile_id,supplier_id,cash_account_id,purchase_date,total_rp,source_channel,idempotency_key,notes)
-            VALUES(gen_random_uuid()::text,$1,$2,$3,$4::text::date,$5,'ocr',$6,$7) RETURNING id",
+        if self
+            .tx
+            .query_opt(
+                "SELECT id
+             FROM cash_accounts
+             WHERE profile_id=$1
+             AND id=$2
+             AND balance_rp=$3 FOR UPDATE",
+                &[&p, &d.cash_account_id, &impact.cash_before_rp],
+            )?
+            .is_none()
+        {
+            return Err(stale());
+        }
+        let id:String=self.tx.query_one(
+            "INSERT INTO purchases(id, profile_id, supplier_id, cash_account_id, purchase_date, total_rp,
+                 source_channel, idempotency_key, notes) VALUES(gen_random_uuid()::text, $1, $2, $3,
+                 $4::text::date, $5, 'ocr', $6, $7)
+             RETURNING id",
             &[&p,&supplier,&d.cash_account_id,&date,&d.total_price_rp,&key,&d.receipt_number])?.get(0);
-        if self.tx.execute("UPDATE ingredients SET stock_base=stock_base+$3::bigint/1000.0,latest_purchase_price_rp=$4::bigint/10000.0
-            WHERE profile_id=$1 AND id=$2 AND stock_base*1000=$5::bigint AND base_unit_price_rp*10000=$6::bigint AND is_active",
-            &[&p,&ing.id,&qty,&price,&impact.stock_before_base_scaled,&impact.active_base_unit_price_scaled])?!=1{return Err(stale())}
-        self.tx.execute("INSERT INTO purchase_lines(id,profile_id,purchase_id,ingredient_id,qty_base,total_price_rp,unit_price_rp)
-            VALUES(gen_random_uuid()::text,$1,$2,$3,$4::bigint/1000.0,$5,$6::bigint/10000.0)",&[&p,&id,&ing.id,&qty,&d.total_price_rp,&price])?;
-        self.tx.execute("INSERT INTO stock_movements(id,profile_id,ingredient_id,source_type,source_id,qty_delta_base,occurred_at)
-            VALUES(gen_random_uuid()::text,$1,$2,'purchase',$3,$4::bigint/1000.0,$5::text::date)",&[&p,&ing.id,&id,&qty,&date])?;
-        self.tx.execute("INSERT INTO ingredient_price_histories(id,profile_id,ingredient_id,price_kind,unit_price_rp,qty_purchased_base,source_channel,source_ref_id,effective_at)
-            VALUES(gen_random_uuid()::text,$1,$2,'purchase_history',$3::bigint/10000.0,$4::bigint/1000.0,'ocr',$5,$6::text::date)",&[&p,&ing.id,&price,&qty,&id,&date])?;
+        if self.tx.execute(
+            "UPDATE ingredients SET stock_base=stock_base+$3::bigint/1000.0,
+                 latest_purchase_price_rp=$4::bigint/10000.0
+             WHERE profile_id=$1
+             AND id=$2
+             AND stock_base*1000=$5::bigint
+             AND base_unit_price_rp*10000=$6::bigint
+             AND is_active",
+            &[
+                &p,
+                &ing.id,
+                &qty,
+                &price,
+                &impact.stock_before_base_scaled,
+                &impact.active_base_unit_price_scaled,
+            ],
+        )? != 1
+        {
+            return Err(stale());
+        }
+        self.tx.execute(
+            "INSERT INTO purchase_lines(id, profile_id, purchase_id, ingredient_id, qty_base,
+                 total_price_rp, unit_price_rp) VALUES(gen_random_uuid()::text, $1, $2, $3,
+                 $4::bigint/1000.0, $5, $6::bigint/10000.0)",
+            &[&p, &id, &ing.id, &qty, &d.total_price_rp, &price],
+        )?;
+        self.tx.execute(
+            "INSERT INTO stock_movements(id, profile_id, ingredient_id, source_type, source_id,
+                 qty_delta_base, occurred_at) VALUES(gen_random_uuid()::text, $1, $2, 'purchase', $3,
+                 $4::bigint/1000.0, $5::text::date)",
+            &[&p,&ing.id,&id,&qty,&date])?;
+        self.tx.execute(
+            "INSERT INTO ingredient_price_histories(id, profile_id, ingredient_id, price_kind,
+                 unit_price_rp, qty_purchased_base, source_channel, source_ref_id, effective_at)
+                 VALUES(gen_random_uuid()::text, $1, $2, 'purchase_history', $3::bigint/10000.0,
+                 $4::bigint/1000.0, 'ocr', $5, $6::text::date)",
+            &[&p, &ing.id, &price, &qty, &id, &date],
+        )?;
         self.debit(&d.cash_account_id, d.total_price_rp, "purchase", &id, date)?;
         let mut approved = d.clone();
         approved.status = DraftStatus::Approved;
-        self.tx.execute("INSERT INTO ocr_drafts(id,profile_id,raw_extraction_json,corrected_payload_json,status) VALUES($1,$2,$3,$4,'approved')",&[&d.id,&p,&json!(d.raw_extraction),&json!(approved)])?;
-        self.tx.execute("INSERT INTO audit_logs(id,profile_id,actor_user_id,source_channel,action,entity_type,entity_id,plan_version,after_json,outcome,trace_id)
-            VALUES(gen_random_uuid()::text,$1,$2,'ocr','confirm_ocr_purchase','purchase',$3,$4,$5,'success',$6)",&[&p,&self.owner,&id,&(d.version as i32),&json!({"draft":approved,"receipt":receipt}),&key])?;
+        self.tx.execute(
+            "INSERT INTO ocr_drafts(id, profile_id, raw_extraction_json, corrected_payload_json, status)
+                 VALUES($1, $2, $3, $4, 'approved')",
+            &[&d.id,&p,&json!(d.raw_extraction),&json!(approved)])?;
+        self.tx.execute(
+            "INSERT INTO audit_logs(id, profile_id, actor_user_id, source_channel, action, entity_type,
+                 entity_id, plan_version, after_json, outcome, trace_id) VALUES(gen_random_uuid()::text,
+                 $1, $2, 'ocr', 'confirm_ocr_purchase', 'purchase', $3, $4, $5, 'success', $6)",
+            &[&p,&self.owner,&id,&(d.version as i32),&json!({"draft":approved,"receipt":receipt}),&key])?;
         Ok(approved)
     }
 }

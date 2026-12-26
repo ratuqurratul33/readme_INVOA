@@ -10,19 +10,56 @@ pub(super) fn load_keys(tx: &mut Transaction<'_>, ctx: &mut ProfileContext) -> R
             name: r.get(1),
         });
     }
-    for r in tx.query("SELECT m.name,i.name FROM menu_items m JOIN menu_compositions c ON c.menu_item_id=m.id
-        JOIN recipe_lines l ON l.recipe_component_id=c.recipe_component_id JOIN ingredients i ON i.id=l.ingredient_id WHERE m.profile_id=$1",&[p])?{
-        ctx.existing_recipe_keys.insert(format!("{}::{}",normalize_key(r.get(0)),normalize_key(r.get(1))));
+    for r in tx.query(
+        "SELECT m.name, i.name
+         FROM menu_items m
+         JOIN menu_compositions c ON c.menu_item_id=m.id
+         JOIN recipe_lines l ON l.recipe_component_id=c.recipe_component_id
+         JOIN ingredients i ON i.id=l.ingredient_id
+         WHERE m.profile_id=$1",
+        &[p],
+    )? {
+        ctx.existing_recipe_keys.insert(format!(
+            "{}::{}",
+            normalize_key(r.get(0)),
+            normalize_key(r.get(1))
+        ));
     }
-    for r in tx.query("SELECT i.invoice_number,l.item_name_snapshot FROM invoices i JOIN invoice_lines l ON l.invoice_id=i.id WHERE i.profile_id=$1",&[p])?{
-        ctx.existing_invoice_keys.insert(format!("{}::{}",normalize_key(r.get(0)),normalize_key(r.get(1))));
+    for r in tx.query(
+        "SELECT i.invoice_number, l.item_name_snapshot
+         FROM invoices i
+         JOIN invoice_lines l ON l.invoice_id=i.id
+         WHERE i.profile_id=$1",
+        &[p],
+    )? {
+        ctx.existing_invoice_keys.insert(format!(
+            "{}::{}",
+            normalize_key(r.get(0)),
+            normalize_key(r.get(1))
+        ));
     }
-    for r in tx.query("SELECT title,to_char(expense_date,'YYYY-MM-DD'),amount_rp FROM expenses WHERE profile_id=$1",&[p])?{
-        ctx.existing_expense_keys.insert(format!("{}::{}::{}",normalize_key(r.get(0)),normalize_key(r.get(1)),r.get::<_,i64>(2)));
+    for r in tx.query(
+        "SELECT title, to_char(expense_date, 'YYYY-MM-DD'), amount_rp
+         FROM expenses
+         WHERE profile_id=$1",
+        &[p],
+    )? {
+        ctx.existing_expense_keys.insert(format!(
+            "{}::{}::{}",
+            normalize_key(r.get(0)),
+            normalize_key(r.get(1)),
+            r.get::<_, i64>(2)
+        ));
     }
-    for r in tx.query("SELECT dataset_type,content_fingerprint FROM import_batches WHERE profile_id=$1 AND status='confirmed'",&[p])?{
-        if let Ok(dataset)=serde_json::from_value(Value::String(r.get(0))){
-            ctx.existing_batch_fingerprints.insert((dataset,r.get(1)));
+    for r in tx.query(
+        "SELECT dataset_type, content_fingerprint
+         FROM import_batches
+         WHERE profile_id=$1
+         AND status='confirmed'",
+        &[p],
+    )? {
+        if let Ok(dataset) = serde_json::from_value(Value::String(r.get(0))) {
+            ctx.existing_batch_fingerprints.insert((dataset, r.get(1)));
         }
     }
     Ok(())
@@ -37,6 +74,14 @@ impl PostgresImportStore<'_> {
     ) -> Result<ConfirmCsvResult> {
         let p = self.profile;
         let mut sink = self.begin("csv", key)?;
+        if let Some(previous) = &sink.replay
+            && (previous["version"] != version
+                || version != preview.version
+                || previous["fingerprint"] != preview.content_fingerprint
+                || previous["dataset"] != preview.dataset.as_str())
+        {
+            return Err(duplicate());
+        }
         let result = confirm_csv_import(&mut sink, preview, p, version, key)?;
         sink.tx.commit()?;
         Ok(result)
@@ -45,7 +90,7 @@ impl PostgresImportStore<'_> {
 
 impl CsvImportSink for Sink<'_> {
     fn find_idempotent_import(&self, _: &str, _: &str) -> Option<ConfirmCsvResult> {
-        serde_json::from_value(self.replay.clone()?).ok()
+        serde_json::from_value(self.replay.as_ref()?["result"].clone()).ok()
     }
     fn has_batch_fingerprint(&self, _: &str, dataset: CsvDataset, fingerprint: &str) -> bool {
         self.ctx
@@ -56,20 +101,15 @@ impl CsvImportSink for Sink<'_> {
         if self.replay.is_some() {
             return Err(duplicate());
         }
-        if b.rows.len() > MAX_CSV_ROWS {
+        if b.raw_rows.len() > MAX_CSV_ROWS {
             return Err(invalid());
         }
         // Re-evaluate corrected cells against live data, including previously imported rows.
-        let edits = b
-            .rows
-            .iter()
-            .map(|r| (r.row_index, r.values.clone()))
-            .collect();
         let (rows, summary, impact) = csv_import::evaluate_rows(
             b.dataset,
-            &vec![vec![]; b.rows.len()],
+            &b.raw_rows,
             &b.mapping,
-            &edits,
+            &b.row_overrides,
             &self.ctx,
             b.expense_mode,
         );
@@ -83,8 +123,11 @@ impl CsvImportSink for Sink<'_> {
             MappingSource::Manual => "manual",
             MappingSource::LocalFallback => "local_fallback",
         };
-        self.tx.execute("INSERT INTO import_batches(id,profile_id,dataset_type,filename,content_fingerprint,column_mapping_json,mapping_source,valid_count,duplicate_count,error_count,status,confirmed_by,confirmed_at)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'confirmed',$11,now())",
+        self.tx.execute(
+            "INSERT INTO import_batches(id, profile_id, dataset_type, filename, content_fingerprint,
+                 column_mapping_json, mapping_source, valid_count, duplicate_count, error_count, status,
+                 confirmed_by, confirmed_at) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'confirmed',
+                 $11, now())",
             &[id,p,&b.dataset.as_str(),&b.filename,&b.content_fingerprint,&json!(b.mapping),&source,&(summary.valid as i32),&(summary.duplicate as i32),&(summary.error as i32),&self.owner])?;
         let mut recipes = HashMap::new();
         let mut invoices = HashMap::new();
@@ -96,7 +139,10 @@ impl CsvImportSink for Sink<'_> {
                 CsvRowStatus::Valid => {
                     match b.dataset {
                         CsvDataset::Customer => {
-                            self.tx.execute("INSERT INTO partners(id,profile_id,role,name,phone) VALUES(gen_random_uuid()::text,$1,'customer',$2,nullif($3,''))",&[p,&v["Pelanggan"],&v["Telepon"]])?;
+                            self.tx.execute(
+                                "INSERT INTO partners(id, profile_id, role, name, phone) VALUES(gen_random_uuid()::text, $1,
+                                     'customer', $2, nullif($3, ''))",
+                                &[p,&v["Pelanggan"],&v["Telepon"]])?;
                         }
                         CsvDataset::Material => self.material(v, id)?,
                         CsvDataset::Recipe => self.recipe(v, &mut recipes)?,
@@ -106,8 +152,11 @@ impl CsvImportSink for Sink<'_> {
                     "imported"
                 }
             };
-            self.tx.execute("INSERT INTO import_rows(id,profile_id,batch_id,row_index,row_status,duplicate_fingerprint,payload_json,issues_json)
-                VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5,$6,$7)",&[p,id,&(row.row_index as i32),&status,&row.duplicate_fingerprint,&json!(v),&json!(row.issues)])?;
+            self.tx.execute(
+                "INSERT INTO import_rows(id, profile_id, batch_id, row_index, row_status,
+                     duplicate_fingerprint, payload_json, issues_json) VALUES(gen_random_uuid()::text, $1,
+                     $2, $3, $4, $5, $6, $7)",
+                &[p,id,&(row.row_index as i32),&status,&row.duplicate_fingerprint,&json!(v),&json!(row.issues)])?;
         }
         let result = ConfirmCsvResult {
             replayed: false,
@@ -117,8 +166,11 @@ impl CsvImportSink for Sink<'_> {
             duplicate_count: summary.duplicate,
             error_count: summary.error,
         };
-        self.tx.execute("INSERT INTO audit_logs(id,profile_id,actor_user_id,source_channel,action,entity_type,entity_id,plan_version,after_json,outcome,trace_id)
-            VALUES(gen_random_uuid()::text,$1,$2,'csv','confirm_csv_import','import_batch',$3,$4,$5,'success',$6)",&[p,&self.owner,id,&(b.version as i32),&json!(result),&key])?;
+        self.tx.execute(
+            "INSERT INTO audit_logs(id, profile_id, actor_user_id, source_channel, action, entity_type,
+                 entity_id, plan_version, after_json, outcome, trace_id) VALUES(gen_random_uuid()::text,
+                 $1, $2, 'csv', 'confirm_csv_import', 'import_batch', $3, $4, $5, 'success', $6)",
+            &[p,&self.owner,id,&(b.version as i32),&json!({"result":result,"version":b.version,"fingerprint":b.content_fingerprint,"dataset":b.dataset}),&key])?;
         Ok(result)
     }
 }
@@ -141,8 +193,11 @@ impl Sink<'_> {
         if date.is_empty() {
             return Err(invalid());
         }
-        let id:String=self.tx.query_one("INSERT INTO expenses(id,profile_id,cash_account_id,title,amount_rp,expense_date,is_historical,source_channel)
-            VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5::text::date,$6,'csv') RETURNING id",
+        let id:String=self.tx.query_one(
+            "INSERT INTO expenses(id, profile_id, cash_account_id, title, amount_rp, expense_date,
+                 is_historical, source_channel) VALUES(gen_random_uuid()::text, $1, $2, $3, $4,
+                 $5::text::date, $6, 'csv')
+             RETURNING id",
             &[&self.ctx.profile_id,&account,&v["Biaya"],&amount,date,&historical])?.get(0);
         if !historical {
             self.debit(&account, amount, "expense", &id, date)?
@@ -167,14 +222,38 @@ impl Sink<'_> {
             unit.factor_to_base(),
         )?;
         let date = &v["Tanggal"];
-        let id:String=self.tx.query_one("INSERT INTO ingredients(id,profile_id,name,category,base_unit,stock_base,base_unit_price_rp,latest_purchase_price_rp,base_price_effective_at)
-            VALUES(gen_random_uuid()::text,$1,$2,coalesce(nullif($3,''),'Bahan'),$4,$5::bigint/1000.0,$6::bigint/10000.0,$6::bigint/10000.0,coalesce(nullif($7,'')::date,current_date)) RETURNING id",
-            &[p,&v["Bahan"],&v["Kategori"],&unit.base_unit().as_str(),&qty,&price,date])?.get(0);
-        self.tx.execute("INSERT INTO ingredient_price_histories(id,profile_id,ingredient_id,price_kind,unit_price_rp,source_channel,source_ref_id,base_price_version,effective_at,approved_by)
-            VALUES(gen_random_uuid()::text,$1,$2,'base_hpp',$3::bigint/10000.0,'csv',$4,1,coalesce(nullif($5,'')::date,current_date),$6)",&[p,&id,&price,&batch,date,&self.owner])?;
+        let id: String = self
+            .tx
+            .query_one(
+                "INSERT INTO ingredients(id, profile_id, name, category, base_unit, stock_base,
+                 base_unit_price_rp, latest_purchase_price_rp, base_price_effective_at)
+                 VALUES(gen_random_uuid()::text, $1, $2, coalesce(nullif($3, ''), 'Bahan'), $4,
+                 $5::bigint/1000.0, $6::bigint/10000.0, $6::bigint/10000.0, coalesce(nullif($7,
+                 '')::date, current_date))
+             RETURNING id",
+                &[
+                    p,
+                    &v["Bahan"],
+                    &v["Kategori"],
+                    &unit.base_unit().as_str(),
+                    &qty,
+                    &price,
+                    date,
+                ],
+            )?
+            .get(0);
+        self.tx.execute(
+            "INSERT INTO ingredient_price_histories(id, profile_id, ingredient_id, price_kind,
+                 unit_price_rp, source_channel, source_ref_id, base_price_version, effective_at,
+                 approved_by) VALUES(gen_random_uuid()::text, $1, $2, 'base_hpp', $3::bigint/10000.0,
+                 'csv', $4, 1, coalesce(nullif($5, '')::date, current_date), $6)",
+            &[p,&id,&price,&batch,date,&self.owner])?;
         if qty > 0 {
-            self.tx.execute("INSERT INTO stock_movements(id,profile_id,ingredient_id,source_type,source_id,qty_delta_base,occurred_at)
-                VALUES(gen_random_uuid()::text,$1,$2,'opening_stock',$3,$4::bigint/1000.0,$5::text::date)",&[p,&id,&batch,&qty,date])?;
+            self.tx.execute(
+                "INSERT INTO stock_movements(id, profile_id, ingredient_id, source_type, source_id,
+                     qty_delta_base, occurred_at) VALUES(gen_random_uuid()::text, $1, $2, 'opening_stock',
+                     $3, $4::bigint/1000.0, $5::text::date)",
+                &[p,&id,&batch,&qty,date])?;
         }
         Ok(())
     }
@@ -244,7 +323,13 @@ impl Sink<'_> {
         let qty = parse_scaled_decimal(&v["Jumlah"], QTY_SCALE)?;
         let price = parse_rupiah_int(&v["Harga"])?;
         let id = if let Some(id) = invoices.get(&key) {
-            self.tx.execute("UPDATE invoices SET subtotal_rp=subtotal_rp+$3,tax_base_rp=tax_base_rp+$3,total_rp=total_rp+$3 WHERE profile_id=$1 AND id=$2",&[p,id,&total])?;
+            self.tx.execute(
+                "UPDATE invoices SET subtotal_rp=subtotal_rp+$3, tax_base_rp=tax_base_rp+$3,
+                     total_rp=total_rp+$3
+                 WHERE profile_id=$1
+                 AND id=$2",
+                &[p, id, &total],
+            )?;
             id.clone()
         } else {
             let customer = normalize_key(&v["Pelanggan"]);
@@ -264,14 +349,20 @@ impl Sink<'_> {
                 "batal" => "cancelled",
                 _ => return Err(invalid()),
             };
-            let id:String=self.tx.query_one("INSERT INTO invoices(id,profile_id,invoice_number,customer_id,status,issue_date,subtotal_rp,tax_base_rp,total_rp,is_historical,source_channel)
-                VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5::text::date,$6,$6,$6,true,'csv') RETURNING id",
+            let id:String=self.tx.query_one(
+                "INSERT INTO invoices(id, profile_id, invoice_number, customer_id, status, issue_date,
+                     subtotal_rp, tax_base_rp, total_rp, is_historical, source_channel)
+                     VALUES(gen_random_uuid()::text, $1, $2, $3, $4, $5::text::date, $6, $6, $6, true, 'csv')
+                 RETURNING id",
                 &[p,number,&partner.id,&status,&v["Tanggal"],&total])?.get(0);
             invoices.insert(key, id.clone());
             id
         };
-        self.tx.execute("INSERT INTO invoice_lines(id,profile_id,invoice_id,item_name_snapshot,qty,unit_price_rp,line_subtotal_rp,line_total_rp)
-            VALUES(gen_random_uuid()::text,$1,$2,$3,$4::bigint/1000.0,$5,$6,$6)",&[p,&id,&v["Item"],&qty,&price,&total])?;
+        self.tx.execute(
+            "INSERT INTO invoice_lines(id, profile_id, invoice_id, item_name_snapshot, qty,
+                 unit_price_rp, line_subtotal_rp, line_total_rp) VALUES(gen_random_uuid()::text, $1, $2,
+                 $3, $4::bigint/1000.0, $5, $6, $6)",
+            &[p,&id,&v["Item"],&qty,&price,&total])?;
         Ok(())
     }
 }

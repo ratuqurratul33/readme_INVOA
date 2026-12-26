@@ -54,7 +54,15 @@ pub struct StockAddition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CashAccountImpact {
+    pub before_rp: i64,
+    pub after_rp: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CsvImpactPreview {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub cash_by_account: std::collections::BTreeMap<String, CashAccountImpact>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cash_before_rp: Option<i64>,
     pub cash_delta_rp: i64,
@@ -621,6 +629,7 @@ pub(crate) fn evaluate_rows(
 
     let mut rows = Vec::with_capacity(raw_rows.len());
     let mut cash_delta_rp = 0i64;
+    let mut cash_by_account = std::collections::BTreeMap::new();
     let mut paid_invoice_numbers = HashSet::new();
     let mut invoice_headers: HashMap<String, (String, String, String)> = HashMap::new();
     let mut stock_additions = Vec::new();
@@ -710,6 +719,20 @@ pub(crate) fn evaluate_rows(
                         && let Some(total_raw) = values.get("Total")
                         && let Ok(total_rp) = parse_rupiah_int(total_raw)
                     {
+                        let account = if values["Kas"].is_empty() {
+                            ctx.find_cash_account(&ctx.default_cash_account_id)
+                        } else {
+                            ctx.find_cash_account_by_name(&values["Kas"])
+                        };
+                        if let Some(account) = account {
+                            let balance = cash_by_account.entry(account.id.clone()).or_insert(
+                                CashAccountImpact {
+                                    before_rp: account.balance_rp,
+                                    after_rp: account.balance_rp,
+                                },
+                            );
+                            balance.after_rp = balance.after_rp.saturating_sub(total_rp);
+                        }
                         match cash_delta_rp.checked_sub(total_rp) {
                             Some(next_delta) => cash_delta_rp = next_delta,
                             None => notes.push(
@@ -743,16 +766,12 @@ pub(crate) fn evaluate_rows(
         );
     }
 
-    let (cash_before_rp, cash_after_rp) = if dataset == CsvDataset::Expense
-        && expense_mode == ExpenseImportMode::CurrentTransaction
-    {
-        let before = ctx
-            .find_cash_account(&ctx.default_cash_account_id)
-            .map(|a| a.balance_rp);
-        let after = before.and_then(|b| b.checked_add(cash_delta_rp));
-        (before, after)
-    } else {
-        (None, None)
+    // The legacy scalar fields describe only a single account.
+    let (cash_before_rp, cash_after_rp) = match cash_by_account.first_key_value() {
+        Some((_, balance)) if cash_by_account.len() == 1 => {
+            (Some(balance.before_rp), Some(balance.after_rp))
+        }
+        _ => (None, None),
     };
 
     let summary = CsvPreviewSummary {
@@ -770,6 +789,7 @@ pub(crate) fn evaluate_rows(
             .count(),
     };
     let impact = CsvImpactPreview {
+        cash_by_account,
         cash_before_rp,
         cash_delta_rp,
         cash_after_rp,

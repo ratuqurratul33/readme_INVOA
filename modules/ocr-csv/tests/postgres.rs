@@ -231,3 +231,185 @@ fn concurrent_approvals_only_debit_once() {
         .unwrap();
     assert_eq!(ctx.find_cash_account(CASH).unwrap().balance_rp, 963000);
 }
+
+#[test]
+#[ignore = "requires disposable PostgreSQL and PR #18"]
+fn csv_rejects_changed_cells_and_reused_key_for_another_version() {
+    let mut db = database();
+    let mut store = PostgresImportStore::new(&mut db, PROFILE, OWNER, CASH);
+    let ctx = store.context().unwrap();
+    let preview = preview_csv_import(
+        "people",
+        "people.csv",
+        include_str!("fixtures/customers.csv"),
+        CsvDataset::Customer,
+        &ctx,
+        Default::default(),
+    )
+    .unwrap();
+    let mut changed = preview.clone();
+    changed.rows[0]
+        .values
+        .insert("Telepon".into(), "1234".into());
+    assert_eq!(
+        store.confirm_csv(&changed, 1, "confirm").unwrap_err().code,
+        ErrorCode::ConflictVersion
+    );
+    store.confirm_csv(&preview, 1, "confirm").unwrap();
+    let newer = revise_csv_preview(&preview, PROFILE, 1, Default::default(), &ctx).unwrap();
+    assert_eq!(
+        store.confirm_csv(&newer, 2, "confirm").unwrap_err().code,
+        ErrorCode::DuplicateRequest
+    );
+}
+
+#[test]
+#[ignore = "requires disposable PostgreSQL and PR #18"]
+fn receipt_number_is_scoped_to_supplier() {
+    let mut db = database();
+    db.execute(
+        "INSERT INTO partners(id,profile_id,role,name) VALUES('other',$1,'supplier','Toko Baru')",
+        &[&PROFILE],
+    )
+    .unwrap();
+    let mut store = PostgresImportStore::new(&mut db, PROFILE, OWNER, CASH);
+    let extract = |id: &str, ctx: &ProfileContext| {
+        extract_purchase_draft(
+            id,
+            include_bytes!("fixtures/bon-gula-10kg.svg"),
+            ctx,
+            &SyntheticSvgReceiptExtractor,
+        )
+        .unwrap()
+    };
+    let first = extract("one", &store.context().unwrap());
+    store.confirm_purchase(&first, 1, "a").unwrap();
+    let ctx = store.context().unwrap();
+    let second = extract("two", &ctx);
+    assert_eq!(
+        store.confirm_purchase(&second, 1, "b").unwrap_err().code,
+        ErrorCode::DuplicateRequest
+    );
+    let revised = revise_ocr_draft(
+        &second,
+        PROFILE,
+        1,
+        OcrDraftPatch {
+            supplier_id: Some("other".into()),
+            ..Default::default()
+        },
+        &ctx,
+    )
+    .unwrap();
+    store.confirm_purchase(&revised, 2, "c").unwrap();
+}
+
+#[test]
+#[ignore = "requires disposable PostgreSQL and PR #18"]
+fn replay_does_not_require_an_active_cash_account() {
+    let mut db = database();
+    let mut store = PostgresImportStore::new(&mut db, PROFILE, OWNER, CASH);
+    let draft = extract_purchase_draft(
+        "one",
+        include_bytes!("fixtures/bon-gula-10kg.svg"),
+        &store.context().unwrap(),
+        &SyntheticSvgReceiptExtractor,
+    )
+    .unwrap();
+    store.confirm_purchase(&draft, 1, "a").unwrap();
+    db.execute(
+        "UPDATE cash_accounts SET is_active=false WHERE id=$1",
+        &[&CASH],
+    )
+    .unwrap();
+    assert!(
+        PostgresImportStore::new(&mut db, PROFILE, OWNER, CASH)
+            .confirm_purchase(&draft, 1, "a")
+            .unwrap()
+            .replayed
+    );
+}
+
+#[test]
+#[ignore = "requires disposable PostgreSQL and PR #18"]
+fn approval_checks_the_selected_account() {
+    let mut db = database();
+    db.execute("INSERT INTO cash_accounts(id,profile_id,name,opening_balance_rp,balance_rp) VALUES('bank',$1,'Bank',50000,50000)",&[&PROFILE]).unwrap();
+    let ctx = PostgresImportStore::new(&mut db, PROFILE, OWNER, CASH)
+        .context()
+        .unwrap();
+    let preview = preview_csv_import(
+        "bank",
+        "exp.csv",
+        "Biaya,Tanggal,Total,Kas\nGas,2026-12-22,20000,Bank",
+        CsvDataset::Expense,
+        &ctx,
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(preview.impact.cash_before_rp, Some(50000));
+    assert_eq!(preview.impact.cash_after_rp, Some(30000));
+    db.execute(
+        "UPDATE cash_accounts SET balance_rp=40000 WHERE id='bank'",
+        &[],
+    )
+    .unwrap();
+    let mut store = PostgresImportStore::new(&mut db, PROFILE, OWNER, CASH);
+    assert_eq!(
+        store.confirm_csv(&preview, 1, "bank").unwrap_err().code,
+        ErrorCode::ConflictVersion
+    );
+}
+
+#[test]
+#[ignore = "requires disposable PostgreSQL and PR #18"]
+fn split_expenses_show_each_debit() {
+    let mut db = database();
+    db.execute("INSERT INTO cash_accounts(id,profile_id,name,opening_balance_rp,balance_rp) VALUES('bank',$1,'Bank',50000,50000)",&[&PROFILE]).unwrap();
+    let mut store = PostgresImportStore::new(&mut db, PROFILE, OWNER, CASH);
+    let ctx = store.context().unwrap();
+    let preview = preview_csv_import(
+        "split",
+        "expenses.csv",
+        "Biaya,Tanggal,Total,Kas\nGas,2026-12-22,20000,Bank\nAir,2026-12-22,5000,Kas Utama",
+        CsvDataset::Expense,
+        &ctx,
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(preview.impact.cash_after_rp, None);
+    assert_eq!(preview.impact.cash_by_account["bank"].after_rp, 30000);
+    assert_eq!(preview.impact.cash_by_account[CASH].after_rp, 995000);
+    store.confirm_csv(&preview, 1, "split").unwrap();
+    let ctx = store.context().unwrap();
+    assert_eq!(ctx.find_cash_account("bank").unwrap().balance_rp, 30000);
+    assert_eq!(ctx.find_cash_account(CASH).unwrap().balance_rp, 995000);
+}
+
+#[test]
+#[ignore = "requires disposable PostgreSQL and PR #18"]
+fn historical_invoice_groups_lines_without_payment() {
+    let mut db = database();
+    let mut store = PostgresImportStore::new(&mut db, PROFILE, OWNER, CASH);
+    let ctx = store.context().unwrap();
+    let text = "Nomor,Pelanggan,Tanggal,Item,Jumlah,Harga,Total,Status\nA-1,Bu Sari,2026-12-22,Mochi,2,10000,20000,Lunas\nA-1,Bu Sari,2026-12-22,Es,1,5000,5000,Lunas";
+    let preview = preview_csv_import(
+        "paid",
+        "paid.csv",
+        text,
+        CsvDataset::Invoice,
+        &ctx,
+        Default::default(),
+    )
+    .unwrap();
+    store.confirm_csv(&preview, 1, "paid").unwrap();
+    let row=db.query_one("SELECT i.total_rp,count(l.id),count(p.id) FROM invoices i JOIN invoice_lines l ON i.id=l.invoice_id LEFT JOIN payments p ON p.invoice_id=i.id WHERE i.invoice_number='A-1' AND i.is_historical GROUP BY i.id",&[]).unwrap();
+    assert_eq!(
+        (
+            row.get::<_, i64>(0),
+            row.get::<_, i64>(1),
+            row.get::<_, i64>(2)
+        ),
+        (25000, 2, 0)
+    );
+}

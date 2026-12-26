@@ -6,10 +6,11 @@ pub mod ocr;
 pub mod units;
 
 pub use csv_import::{
-    ColumnMappingSuggester, ConfirmCsvResult, CsvImpactPreview, CsvImportPreview, CsvImportSink,
-    CsvPreviewOptions, CsvPreviewPatch, CsvPreviewRow, CsvPreviewSummary, CsvRowStatus,
-    MAX_CSV_COLUMNS, MAX_CSV_ROWS, StockAddition, cancel_csv_import, confirm_csv_import,
-    dataset_fields, preview_csv_import, revise_csv_preview, suggest_local_mapping,
+    CashAccountImpact, ColumnMappingSuggester, ConfirmCsvResult, CsvImpactPreview,
+    CsvImportPreview, CsvImportSink, CsvPreviewOptions, CsvPreviewPatch, CsvPreviewRow,
+    CsvPreviewSummary, CsvRowStatus, MAX_CSV_COLUMNS, MAX_CSV_ROWS, StockAddition,
+    cancel_csv_import, confirm_csv_import, dataset_fields, preview_csv_import, revise_csv_preview,
+    suggest_local_mapping,
 };
 
 pub use error::{ErrorCode, OcrCsvError, has_unsafe_chars, validate_iso_date};
