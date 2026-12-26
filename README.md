@@ -39,8 +39,6 @@ docs/      Requirement dan spesifikasi
 
 Data lokal tidak dibuat di branch `main`; seed dan fixture dikerjakan pada branch lain.
 
-[Next.js di Vercel](https://vercel.com/docs/frameworks/full-stack/nextjs) · [Integrasi Supabase dan Vercel](https://supabase.com/docs/guides/integrations/vercel-marketplace)
-
 1. Backend: `cd backend`, salin `.env.example` menjadi `.env`, lalu jalankan `cargo run`.
 2. Frontend: `cd frontend`, jalankan `npm install`, lalu `npm run dev`.
 3. Backend berjalan di `http://localhost:8080`; health check tersedia di `GET /health`.
@@ -48,12 +46,10 @@ Data lokal tidak dibuat di branch `main`; seed dan fixture dikerjakan pada branc
 
 ## Dokumen produk
 
-- [PRD](PRD-INVOA-AGENT.md)
-- [SRS](SRS-INVOA-AGENT.md)
+- [PRD](Doc%20%26%20Spec/PRD-INVOA-AGENT.md)
+- [SRS](Doc%20%26%20Spec/SRS-INVOA-AGENT.md)
 
-PRD menetapkan cakupan dan SRS merinci kebutuhan sistem. Lihat [FRS](FRS-INVOA-AGENT.md), [NFR](NFR-INVOA-AGENT.md), dan [Kanban](KANBAN-INVOA.md) untuk skenario uji, target mutu, dan pembagian kerja. Workspace ini berisi spesifikasi, sehingga instruksi setup di atas menjadi rencana untuk repo kode aplikasi.
-
-- [Spesifikasi halaman dan komponen menu 1–7](SPESIFIKASI-UI-INVOA.md)
+PRD menetapkan cakupan dan SRS merinci kebutuhan sistem. Lihat [FRS](Doc%20%26%20Spec/FRS-INVOA-AGENT.md), [NFR](Doc%20%26%20Spec/NFR-INVOA-AGENT.md), dan [Kanban](Doc%20%26%20Spec/KANBAN-INVOA.md) untuk skenario uji, target mutu, dan pembagian kerja.
 
 - [Frontend Requirements](docs/requirements/fe-requirements.md)
 - [Backend Requirements](docs/requirements/be-requirements.md)
