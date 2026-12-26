@@ -1,0 +1,149 @@
+{
+  "ocr_purchase_preview_example": {
+    "id": "ocr_bon_01",
+    "profile_id": "profile_mochi_hipud_demo",
+    "version": 1,
+    "status": "awaiting_approval",
+    "receipt_number": "TBJ-20261224-01",
+    "receipt_date": "2026-12-24",
+    "supplier_id": "partner_supp_jaya",
+    "supplier_name": "Toko Bahan Jaya",
+    "ingredient_id": "ing_gula",
+    "ingredient_name": "Gula Pasir",
+    "quantity_scaled": 10000,
+    "unit": "kg",
+    "quantity_base_scaled": 10000000,
+    "base_unit": "g",
+    "total_price_rp": 175000,
+    "unit_price_per_base_scaled": 175000,
+    "unit_price_per_kg_rp": 17500,
+    "cash_account_id": "cash_kas_utama",
+    "receipt_total_rp": 175000,
+    "total_discrepancy_rp": 0,
+    "needs_correction": false,
+    "uncertain_fields": [],
+    "candidates": [],
+    "warnings": [
+      "Harga beli baru Rp17.500/kg berbeda dari harga dasar HPP aktif Rp15.000/kg."
+    ],
+    "impact": {
+      "cash_before_rp": 1000000,
+      "cash_after_rp": 825000,
+      "stock_before_base_scaled": 5000000,
+      "stock_after_base_scaled": 15000000,
+      "base_unit": "g",
+      "active_base_unit_price_scaled": 150000,
+      "requires_separate_hpp_approval": true
+    },
+    "raw_extraction": {
+      "receipt_number": "TBJ-20261224-01",
+      "receipt_date": "2026-12-24",
+      "supplier_name": "Toko Bahan Jaya",
+      "item_name": "Gula Pasir",
+      "quantity_raw": "10",
+      "unit_raw": "kg",
+      "unit_price_rp": 17500,
+      "line_total_rp": 175000,
+      "receipt_total_rp": 175000,
+      "raw_lines": [
+        "Toko Bahan Jaya",
+        "No. Bon : TBJ-20261224-01",
+        "Tanggal : 2026-12-24",
+        "Gula Pasir",
+        "10 kg x Rp17.500",
+        "Rp175.000",
+        "TOTAL",
+        "Rp175.000"
+      ]
+    }
+  },
+  "ocr_purchase_confirm_request": {
+    "expected_version": 1,
+    "headers": {
+      "Idempotency-Key": "ocr_bon_01:v1"
+    }
+  },
+  "csv_invoice_preview_example": {
+    "batch_id": "batch_inv_01",
+    "profile_id": "profile_mochi_hipud_demo",
+    "dataset": "invoice",
+    "filename": "invoices.csv",
+    "version": 1,
+    "status": "preview",
+    "content_fingerprint": "example_sha256_hex_digest",
+    "is_duplicate_batch": false,
+    "headers": [
+      "Nomor",
+      "Pelanggan",
+      "Tanggal",
+      "Item",
+      "Jumlah",
+      "Harga",
+      "Total",
+      "Status"
+    ],
+    "mapping": {
+      "Nomor": 0,
+      "Pelanggan": 1,
+      "Tanggal": 2,
+      "Item": 3,
+      "Jumlah": 4,
+      "Harga": 5,
+      "Total": 6,
+      "Status": 7
+    },
+    "mapping_source": "local_fallback",
+    "expense_mode": "current_transaction",
+    "rows": [
+      {
+        "row_index": 1,
+        "values": {
+          "Nomor": "INV-HIST-001",
+          "Pelanggan": "Bu Sari",
+          "Tanggal": "2026-12-10",
+          "Item": "Mochi Original Box",
+          "Jumlah": "2",
+          "Harga": "20000",
+          "Total": "40000",
+          "Status": "Lunas"
+        },
+        "status": "valid",
+        "duplicate_fingerprint": "invoice:inv hist 001::mochi original box",
+        "issues": []
+      }
+    ],
+    "summary": {
+      "valid": 2,
+      "duplicate": 1,
+      "error": 1
+    },
+    "impact": {
+      "cash_delta_rp": 0,
+      "revenue_delta_rp": 0,
+      "historical_paid_invoice_count": 1,
+      "stock_additions": [],
+      "notes": [
+        "BR-15: Invoice historis Lunas tidak menambah saldo kas atau pemasukan baru."
+      ]
+    },
+    "raw_rows": [
+      [
+        "INV-HIST-001",
+        "Bu Sari",
+        "2026-12-10",
+        "Mochi Original Box",
+        "2",
+        "20000",
+        "40000",
+        "Lunas"
+      ]
+    ],
+    "row_overrides": {}
+  },
+  "csv_confirm_request": {
+    "expected_version": 1,
+    "headers": {
+      "Idempotency-Key": "batch_inv_01:v1"
+    }
+  }
+}

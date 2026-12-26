@@ -1,0 +1,5 @@
+Nomor,Pelanggan,Tanggal,Item,Jumlah,Harga,Total,Status
+INV-HIST-001,Bu Sari,2026-12-10,Mochi Original Box,2,20000,40000,Lunas
+INV-HIST-001,Bu Sari,2026-12-10,Mochi Original Box,2,20000,40000,Lunas
+INV-HIST-002,Kak Dini,2026-12-15,Mochi Original Box,1,20000,tidak_valid,Belum Dibayar
+INV-HIST-003,Kak Dini,2026-12-18,Mochi Original Box,3,20000,60000,Belum Dibayar
