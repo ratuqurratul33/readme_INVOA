@@ -1,41 +1,47 @@
 # INVOA Data & HPP (Modul Raka)
 
-Modul ini menyiapkan fondasi data Wave 1 untuk **Issue `#3`** (skema database, seed sintetis Mochi Hipud, reset data, runner migrasi, contoh 5 CSV, bon sintetis, dataset pembanding) dan **`ADR-0001`** untuk penutupan sisa checklist **Issue `#2`** (pengurangan stok bahan saat invoice Terbit).
+PR ini berfokus pada **Issue `#3`** (skema database Neon PostgreSQL, seed sintetis Mochi Hipud, reset data per profil, runner migrasi, lima contoh CSV, bon sintetis, dataset pembanding, serta wiring Neon Postgres dan Object Storage) dan **`ADR-0001`** untuk penutupan sisa satu checklist **Issue `#2`** (pengurangan stok bahan saat invoice Terbit).
 
-Implementasi crate Rust kalkulator HPP (**Issue `#6`**) ditunda sampai lingkungan eksekusi Linux (Docker Desktop atau GitHub Actions runner) tersedia agar seluruh unit test dan clippy terverifikasi penuh sebelum di-commit.
+Implementasi crate Rust kalkulator HPP (**Issue `#6`**) akan dikirim sebagai PR terpisah agar setiap issue dapat direview dan disetujui secara fokus.
 
 ## Isi Modul
 
 - `migrations/0001_initial_schema.sql`: 28 tabel PostgreSQL 16+ standar sesuai SRS v1.3 Bagian 10, `profile_id` wajib di seluruh tabel bisnis (`BR-01`), `NUMERIC(14,4)` untuk harga satuan dasar, constraint anti-duplikasi, dan `source_type` terpisah (`invoice_issue` / `invoice_cancel_restore`) sesuai `ADR-0001`.
 - `seed/0001_mochi_hipud_seed.sql`: seed idempoten Mochi Hipud (`ON CONFLICT DO NOTHING`) yang selaras dengan `mochi-hipud.seed.json` pada PR `#17`.
 - `seed/reset_mochi_hipud.sql`: reset transaksional yang hanya menghapus data `profile_mochi_hipud_demo`.
-- `scripts/db.mjs`: runner Node.js (`pg`) tanpa ketergantungan `psql` untuk `check`, `migrate`, `seed`, `reset`, dan `verify`.
+- `scripts/db.mjs`: runner Node.js (`pg`) tanpa ketergantungan `psql` untuk `check`, `migrate`, `seed`, `reset`, dan `verify`. Runner membaca `.env.local` lalu `.env` di root repo serta memprioritaskan `DATABASE_URL_UNPOOLED` (fallback `DATABASE_URL_DIRECT`, lalu `DATABASE_URL`) untuk DDL dan seed.
 - `fixtures/csv/`: lima contoh CSV (`customers.csv`, `materials.csv`, `recipes.csv`, `invoices.csv`, `expenses.csv`) dengan header identik `csvMapper.ts` PR `#17`, masing-masing memuat baris valid, duplikat, dan error.
 - `fixtures/receipts/`: bon sintetis `bon-gula-10kg.svg` dan ekspektasi ekstraksi `bon-gula-10kg.expected.json`.
 - `contracts/comparison-dataset.json`: angka acuan manual untuk Mochi Original Box, skenario pembelian gula 10 kg Rp175.000, dan contoh SRS 11.3.
 - `GLOSSARY.md` dan `docs/adr/0001-invoice-stock-deduction-on-issue.md`: glosarium domain dan catatan keputusan arsitektur.
 
-## PostgreSQL Lokal vs Neon PostgreSQL
+Di root repo tersedia konfigurasi dan server verifikasi end-to-end Neon:
+- `neon.ts`: deklarasi layanan Neon (`postgres` dan bucket Object Storage `uploads` dengan akses `private`).
+- `src/env.ts`, `src/db.ts`, `src/storage.ts`, `src/server.ts`: wiring `pg.Pool` (pooled `DATABASE_URL`) dan `files-sdk/neon` (`uploads`) beserta endpoint uji `/health`, `/api/demo/summary`, `POST /api/receipts/sample`, `GET /api/receipts/:draftId`, dan `DELETE /api/receipts/:draftId`.
 
-Rekomendasi untuk tim adalah memakai **Neon PostgreSQL** sebagai database bersama (Raka, backend Rust Ratu, preview, dan produksi Vercel) karena sesuai SRS v1.3, mendukung branch terpisah (`preview` vs `main`), dan tidak memerlukan pemeliharaan server database. Seluruh SQL di modul ini memakai PostgreSQL 16+ standar tanpa ekstensi khusus vendor, sehingga identik saat diuji di PostgreSQL lokal atau container Docker `postgres:16-alpine`.
+## Setup Neon PostgreSQL dan Object Storage
 
-## Panduan Setup Neon PostgreSQL (5 Menit)
-
-1. Masuk ke https://console.neon.tech dan buat **New Project** (misalnya `invoa-mochi-hipud`), pilih PostgreSQL 16 atau 17, lalu pilih region terdekat **Asia Pacific (Singapore) `ap-southeast-1`** untuk menjaga latensi API sesuai target NFR.
-2. Buat branch `preview` untuk pengujian/staging dan biarkan branch `main` untuk rilis final (sesuai SRS Bagian 2.2).
-3. Buka **Connection Details**, lalu salin dua connection string:
-   - **Direct connection** (tanpa `-pooler`) -> isi ke `DATABASE_URL_DIRECT` untuk migrasi, seed, dan reset.
-   - **Pooled connection** (mengandung `-pooler`) -> isi ke `DATABASE_URL` untuk runtime backend Rust Ratu.
-   - Pastikan parameter `?sslmode=require` tetap ada.
-4. Salin `.env.example` menjadi `.env` di folder `modules/data-hpp/` dan tempel kedua URL di atas. Jangan pernah commit file `.env` ke Git.
-
-## Menjalankan Migrasi, Seed, Reset, dan Uji
-
-Tidak perlu menginstal `psql`. Cukup pakai Node.js:
+### Opsi A: Otomatis dengan Neon CLI (Direkomendasikan)
 
 ```powershell
-cd modules/data-hpp/scripts
+npm i -g neon@latest
+neon init -y --org-id <org-id> --project-id <project-id> --branch production --services postgres,object-storage
+neon deploy
+```
+
+`neon deploy` menerapkan kebijakan di `neon.ts` dan menarik variabel environment ke `.env.local` di root repo: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_BRANCH`, `NEON_BRANCH_ID`, `NEON_FUNCTION_HOST_SUFFIX`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, dan `AWS_REGION`.
+
+### Opsi B: Manual `.env` (Fallback atau PostgreSQL Lokal)
+
+Salin `modules/data-hpp/.env.example` menjadi `.env.local` di root repo (atau `.env` di `modules/data-hpp/`), lalu isi connection string PostgreSQL dan kredensial S3-compatible Neon Object Storage. Jangan pernah commit file `.env` atau `.env.local` ke Git.
+
+## Perintah Root Repo
+
+Jalankan dari root repo (`readme_INVOA/`), tanpa perlu menginstal `psql`:
+
+```powershell
 npm install
+npm run build
 npm run db:check
 npm run db:migrate
 npm run db:seed
@@ -48,10 +54,20 @@ npm run db:verify
 
 # Uji statis skema, idempotensi seed, reset, CSV, bon, dan dataset pembanding:
 npm test
+
+# Jalankan server verifikasi wiring Neon Postgres + Object Storage:
+npm start
 ```
+
+Endpoint verifikasi pada `http://127.0.0.1:3001`:
+- `GET /health`: memeriksa koneksi live Neon Postgres (`SELECT current_database(), NOW()`) dan konfigurasi bucket `uploads`.
+- `GET /api/demo/summary`: membaca profil Mochi Hipud, saldo kas (`1000000`), invoice belum dibayar (`1`), bahan, dan menu dari Neon Postgres.
+- `POST /api/receipts/sample`: mengunggah `bon-gula-10kg.svg` ke bucket `uploads`, menyimpan `object_key` di tabel `ocr_drafts`, dan mengembalikan presigned GET URL.
+- `GET /api/receipts/:draftId`: membaca `object_key` dari Postgres, mengunduh objek dari Neon Object Storage, dan memverifikasi SHA-256 serta isi bon.
+- `DELETE /api/receipts/:draftId`: menghapus objek dari Object Storage dan baris dari `ocr_drafts`.
 
 ## Serah Terima Tim
 
-- **Ke Ratu (`ratuqurratul33`):** `migrations/0001_initial_schema.sql`, `seed/0001_mochi_hipud_seed.sql`, `docs/adr/0001-invoice-stock-deduction-on-issue.md`, `contracts/comparison-dataset.json`, dan `fixtures/`. Bagikan URL Neon melalui channel privat atau environment variable server, bukan lewat repo.
+- **Ke Ratu (`ratuqurratul33`):** `migrations/0001_initial_schema.sql`, `seed/0001_mochi_hipud_seed.sql`, `docs/adr/0001-invoice-stock-deduction-on-issue.md`, `contracts/comparison-dataset.json`, dan `fixtures/`. Bagikan kredensial Neon melalui channel privat atau environment server, bukan lewat repo.
 - **Ke Rizkia (`luminariadev`):** seluruh ID seed identik dengan `modules/agent-security/contracts/mochi-hipud.seed.json` dan header lima CSV identik dengan `CSV_FIELDS` pada `csvMapper.ts` di PR `#17`.
 - **Ke Salma:** `contracts/comparison-dataset.json` dan `fixtures/` sebagai acuan angka tampilan dan pratinjau unggahan CSV/bon.
