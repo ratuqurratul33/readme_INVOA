@@ -7,6 +7,17 @@ export const REPO_ROOT = path.resolve(__dirname, "..");
 
 let loaded = false;
 
+function stripPairedQuotes(value: string): string {
+  if (
+    value.length >= 2 &&
+    ((value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'")))
+  ) {
+    return value.slice(1, -1);
+  }
+  return value;
+}
+
 function parseAndInject(filePath: string): void {
   if (!fs.existsSync(filePath)) return;
   const content = fs.readFileSync(filePath, "utf8");
@@ -16,7 +27,7 @@ function parseAndInject(filePath: string): void {
     const eqIndex = line.indexOf("=");
     if (eqIndex <= 0) continue;
     const key = line.slice(0, eqIndex).trim();
-    const val = line.slice(eqIndex + 1).trim().replace(/^["']|["']$/g, "");
+    const val = stripPairedQuotes(line.slice(eqIndex + 1).trim());
     if (process.env[key] === undefined) {
       process.env[key] = val;
     }

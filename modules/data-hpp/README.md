@@ -15,9 +15,16 @@ Implementasi crate Rust kalkulator HPP (**Issue `#6`**) akan dikirim sebagai PR 
 - `contracts/comparison-dataset.json`: angka acuan manual untuk Mochi Original Box, skenario pembelian gula 10 kg Rp175.000, dan contoh SRS 11.3.
 - `GLOSSARY.md` dan `docs/adr/0001-invoice-stock-deduction-on-issue.md`: glosarium domain dan catatan keputusan arsitektur.
 
-Di root repo tersedia konfigurasi dan server verifikasi end-to-end Neon:
+Di root repo tersedia konfigurasi dan server verifikasi lokal end-to-end Neon:
 - `neon.ts`: deklarasi layanan Neon (`postgres` dan bucket Object Storage `uploads` dengan akses `private`).
-- `src/env.ts`, `src/db.ts`, `src/storage.ts`, `src/server.ts`: wiring `pg.Pool` (pooled `DATABASE_URL`) dan `files-sdk/neon` (`uploads`) beserta endpoint uji `/health`, `/api/demo/summary`, `POST /api/receipts/sample`, `GET /api/receipts/:draftId`, dan `DELETE /api/receipts/:draftId`.
+- `src/env.ts`, `src/db.ts`, `src/storage.ts`, `src/server.ts`: harness verifikasi lokal (hanya bind ke loopback `127.0.0.1` / `localhost` / `::1`) untuk menguji wiring `pg.Pool` (pooled `DATABASE_URL`) dan `files-sdk/neon` (`uploads`) beserta endpoint uji `/health`, `/api/demo/summary`, `POST /api/receipts/sample`, `GET /api/receipts/:draftId`, dan `DELETE /api/receipts/:draftId`. API bisnis produksi tetap berada di backend Rust di balik validasi sesi (`SRS` v1.3 Bagian 2.2).
+
+## Pemisahan Preview dan Production (Vercel + Neon)
+
+Sesuai SRS Bagian 2.2 dan 9:
+- **Branch Neon `preview`** (buat dengan `neon checkout preview --create`): hubungkan `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, dan kredensial Object Storage branch `preview` ke environment **Preview** di hosting backend Rust.
+- **Branch Neon `production`**: hubungkan ke environment **Production** di hosting backend Rust.
+- **Frontend Vercel** hanya menerima variabel publik URL API backend (misalnya `VITE_API_URL` untuk Vite atau `NEXT_PUBLIC_API_URL` untuk Next.js). Kredensial database dan AWS Object Storage tidak boleh dipasang di environment browser Vercel.
 
 ## Setup Neon PostgreSQL dan Object Storage
 

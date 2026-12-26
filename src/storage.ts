@@ -3,6 +3,11 @@ import { neon } from "files-sdk/neon";
 import { loadRootEnv } from "./env.js";
 
 const DEFAULT_BUCKET = "uploads";
+const REQUIRED_ENV_KEYS = [
+  "AWS_ENDPOINT_URL_S3",
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+] as const;
 
 let filesInstance: Files | null = null;
 
@@ -11,10 +16,19 @@ export function getBucketName(): string {
   return process.env.NEON_STORAGE_BUCKET || DEFAULT_BUCKET;
 }
 
+function assertStorageEnv(): void {
+  const missing = REQUIRED_ENV_KEYS.filter((key) => !process.env[key]);
+  if (missing.length > 0) {
+    throw new Error(
+      `Env Object Storage belum lengkap: ${missing.join(", ")}. Jalankan \`neon deploy\` untuk menarik env ke .env.local.`,
+    );
+  }
+}
+
 function getFiles(): Files {
   if (filesInstance) return filesInstance;
   loadRootEnv();
-  // files-sdk/neon reads AWS_ENDPOINT_URL_S3, AWS_REGION, AWS_ACCESS_KEY_ID, and AWS_SECRET_ACCESS_KEY.
+  assertStorageEnv();
   filesInstance = new Files({
     adapter: neon({ bucket: getBucketName() }),
   });

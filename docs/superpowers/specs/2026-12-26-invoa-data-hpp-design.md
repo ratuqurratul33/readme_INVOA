@@ -2,8 +2,8 @@
 
 Tanggal: 2026-12-26
 Pemilik: Raka (`rakaalpiansyah`)
-Cakupan Issue: `#3` (Kartu 2), `#6` (Kartu 5), dan keputusan teknis `#2` (Kartu 1, `ADR-0001`)
-Branch: `feat/db-seed-hpp`
+Cakupan Branch Ini: Issue `#3` (Kartu 2) dan keputusan teknis `#2` (Kartu 1, `ADR-0001`). Issue `#6` (kalkulator HPP Rust) dipisah ke PR berikutnya.
+Branch: `feat/db-seed-neon`
 
 ## 1. Tujuan dan Alasan
 

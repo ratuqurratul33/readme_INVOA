@@ -88,7 +88,7 @@ test("migration defines all SRS v1.3 Section 10 tables and profile isolation", (
   );
 });
 
-test("migration enforces anti-duplication and ADR-0001 constraints", () => {
+test("migration enforces anti-duplication, composite profile FKs, and ADR-0001 constraints", () => {
   const sql = fs.readFileSync(schemaPath, "utf8");
   const tables = extractTableBodies(sql);
 
@@ -115,6 +115,38 @@ test("migration enforces anti-duplication and ADR-0001 constraints", () => {
     /invoice_cancel_restore/,
     "stock_movements check constraint should support ADR-0001 invoice_cancel_restore",
   );
+
+  // Enforce SRS v1.3 Section 10 / BR-01 same-profile FK isolation on every tenant child table.
+  const childTables = [
+    "cash_movements",
+    "ingredient_price_histories",
+    "stock_movements",
+    "recipe_lines",
+    "menu_compositions",
+    "menu_price_histories",
+    "campaign_items",
+    "invoices",
+    "invoice_lines",
+    "payments",
+    "receipts",
+    "purchases",
+    "purchase_lines",
+    "expenses",
+    "import_rows",
+  ];
+  for (const child of childTables) {
+    assert.match(
+      tables.get(child),
+      /FOREIGN\s+KEY\s*\(\s*profile_id\s*,/i,
+      `child table ${child} must use composite FOREIGN KEY (profile_id, ...)`,
+    );
+  }
+
+  assert.match(tables.get("cash_accounts"), /balance_rp\s+BIGINT[\s\S]*?balance_rp\s*>=\s*0/i);
+  assert.match(tables.get("invoices"), /due_date\s+IS\s+NULL\s+OR\s+due_date\s*>=\s*issue_date/i);
+  assert.match(tables.get("import_batches"), /'report_archive'/i);
+  assert.match(tables.get("import_rows"), /duplicate_fingerprint\s+TEXT/i);
+  assert.match(sql, /uq_ingredient_base_price_version/i);
 });
 
 test("seed matches PR #17 mochi-hipud.seed.json IDs and is idempotent", () => {

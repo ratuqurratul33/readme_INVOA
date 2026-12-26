@@ -3,17 +3,35 @@ import { loadRootEnv } from "./env.js";
 
 const { Pool } = pg;
 
+export function getDemoProfileId(): string {
+  loadRootEnv();
+  return process.env.DEMO_PROFILE_ID || "profile_mochi_hipud_demo";
+}
+
 export const DEMO_PROFILE_ID = "profile_mochi_hipud_demo";
+
+export type OcrDraftStatus =
+  | "draft"
+  | "awaiting_approval"
+  | "approved"
+  | "cancelled"
+  | "expired"
+  | "failed";
 
 let poolInstance: pg.Pool | null = null;
 
 function resolveSsl(urlString: string): false | { rejectUnauthorized: true } {
-  const parsed = new URL(urlString);
-  const sslMode = parsed.searchParams.get("sslmode");
+  let parsed: URL;
+  try {
+    parsed = new URL(urlString);
+  } catch {
+    throw new Error("Format DATABASE_URL tidak valid.");
+  }
+  const sslMode = parsed.searchParams.get("sslmode")?.toLowerCase() ?? null;
   const isLocalHost =
     parsed.hostname === "localhost" ||
     parsed.hostname === "127.0.0.1" ||
-    parsed.hostname === "::1";
+    parsed.hostname === "[::1]";
   const useSsl =
     parsed.hostname.endsWith(".neon.tech") ||
     sslMode === "require" ||
@@ -30,10 +48,17 @@ export function getPool(): pg.Pool {
   if (!connectionString) {
     throw new Error("DATABASE_URL belum diatur. Jalankan `neon deploy` untuk menarik env ke .env.local.");
   }
+  if (connectionString.includes("<user>") || connectionString.includes("<endpoint>")) {
+    throw new Error("DATABASE_URL masih berisi placeholder. Isi connection string Neon yang valid.");
+  }
   poolInstance = new Pool({
     connectionString,
     ssl: resolveSsl(connectionString),
     max: 5,
+  });
+  poolInstance.on("error", (err) => {
+    // Prevent idle disconnects from Neon scale-to-zero from crashing the process.
+    console.error("PG_POOL_ERROR:", err.name);
   });
   return poolInstance;
 }
@@ -87,7 +112,7 @@ export interface DemoSummary {
 }
 
 export async function getDemoSummary(
-  profileId: string = DEMO_PROFILE_ID,
+  profileId: string = getDemoProfileId(),
 ): Promise<DemoSummary | null> {
   const pool = getPool();
   const profileRes = await pool.query<{ id: string; name: string; currency: string }>(
@@ -153,7 +178,7 @@ export interface OcrDraftRecord {
   id: string;
   profileId: string;
   objectKey: string;
-  status: string;
+  status: OcrDraftStatus;
   rawExtraction: Record<string, unknown>;
 }
 
@@ -167,7 +192,7 @@ export async function insertOcrDraft(input: {
     id: string;
     profile_id: string;
     object_key: string;
-    status: string;
+    status: OcrDraftStatus;
     raw_extraction_json: Record<string, unknown>;
   }>(
     `INSERT INTO ocr_drafts (id, profile_id, object_key, raw_extraction_json, status)
@@ -196,7 +221,7 @@ export async function getOcrDraft(
     id: string;
     profile_id: string;
     object_key: string;
-    status: string;
+    status: OcrDraftStatus;
     raw_extraction_json: Record<string, unknown>;
   }>(
     `SELECT id, profile_id, object_key, status, raw_extraction_json

@@ -19,7 +19,7 @@ Gunakan **Opsi 1: kurangi stok bahan secara atomik saat invoice beralih ke statu
 
 Aturan pelengkap:
 1. Konfirmasi pembayaran penuh pada invoice yang sudah berstatus Belum Dibayar **tidak pernah mengurangi stok lagi**; aksi tersebut hanya menambah kas, mencatat pembayaran, membuat kwitansi, dan mengubah status invoice menjadi Lunas.
-2. Pembatalan invoice yang sebelumnya sudah berstatus Belum Dibayar wajib membuat mutasi balik (`invoice_cancel_restore`) dengan kuantitas positif yang sama sehingga stok kembali utuh. Invoice yang sudah Lunas tidak dapat dibatalkan dengan alur ini.
+2. Pembatalan invoice non-historis (`is_historical = false`) yang sebelumnya sudah berstatus Belum Dibayar wajib membuat mutasi balik (`invoice_cancel_restore`) dengan kuantitas positif yang sama sehingga stok kembali utuh. Invoice yang sudah Lunas tidak dapat dibatalkan dengan alur ini.
 3. Invoice `Draft` dan `invoice historis` hasil impor CSV (`is_historical = true`) tidak mengurangi stok.
 4. Konsistensi database dijaga dengan constraint unik pada `stock_movements (profile_id, ingredient_id, source_type, source_id)` menggunakan `source_type` terpisah: `invoice_issue` untuk pengurangan dan `invoice_cancel_restore` untuk pemulihan.
 5. Jika stok bahan tidak mencukupi saat penerbitan invoice, seluruh transaksi penerbitan ditolak (`SRS-09`, tidak ada stok negatif).

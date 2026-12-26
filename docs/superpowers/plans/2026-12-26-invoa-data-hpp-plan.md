@@ -1,5 +1,7 @@
 # INVOA Data & HPP (Wave 1) Implementation Plan
 
+> **Status:** Branch `feat/db-seed-neon` menyelesaikan Issue `#3` dan `ADR-0001` (Issue `#2`) plus wiring Neon Postgres & Object Storage. Task 4 (Issue `#6`, kalkulator HPP Rust) dipisah ke PR berikutnya.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver Issue `#3` (PostgreSQL/Neon schema, idempotent Mochi Hipud seed, reset script, DB runner, 5 CSV samples, synthetic receipt, comparison dataset), Issue `#6` (deterministic Rust HPP & food cost calculator), and `ADR-0001` (Issue `#2` stock-deduction decision) on branch `feat/db-seed-hpp`.
