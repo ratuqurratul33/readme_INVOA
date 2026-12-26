@@ -1,4 +1,4 @@
-# INVOA AGENT
+# INVOA Agent
 
 **INVOA AGENT (Invoice Automation Agent)** adalah aplikasi web untuk membantu pemilik UMKM kecil mengelola invoice, pembayaran, pengeluaran, menu, stok bahan, dan HPP dalam satu alur. Studi kasusnya **Mochi Hipud**, yang sudah memiliki kalkulator perhitungan menu dan website menu menurut informasi tim. INVOA merencanakan perluasan ke pembelian, stok, kas, invoice, dan simulasi keputusan harga dengan persetujuan pemilik.
 
@@ -21,23 +21,30 @@ Dashboard utama berfokus pada **pemasukan yang sudah diterima, pengeluaran, kas,
 
 Gunakan profil demo Mochi Hipud dengan satu menu mochi dan data biaya sintetis → impor CSV bahan/resep → unggah bon sintetis → periksa dan setujui pembelian → lihat simulasi HPP dan food cost → setujui perubahan harga secara terpisah jika diperlukan → terbitkan invoice → terima pembayaran → unduh kwitansi.
 
-## Stack web dan cara mulai
+## Struktur proyek dan stack
 
 | Kebutuhan | Stack | Peran |
 |---|---|---|
-| Tampilan web | Next.js App Router, React, TypeScript, Tailwind CSS | Tujuh menu responsif, panel agen dan halaman preview QR. |
-| Backend | Next.js Route Handlers dengan runtime Node.js | UI dan API dikembangkan bersama dalam satu repo aplikasi. Server menangani sesi, alat agen, CSV, PDF, transaksi dan audit. |
-| Database, login, berkas | Supabase PostgreSQL, Auth dan Storage | Data transaksi persisten, akun demo dan penyimpanan privat untuk bon yang perlu disimpan. Migrasi SQL merekam perubahan skema. |
-| AI dan OCR | API model dari backend | Uji satu penyedia yang mendukung tool calling dan input gambar. Hasil baca menjadi draft. Angka transaksi dan HPP dihitung server. |
-| Hosting | Vercel terhubung ke repo GitHub | Deploy frontend dan API bersama serta buat preview untuk review. |
+| Tampilan web | React, Vite, React Router | UI dan integrasi API. |
+| Backend | Rust, Tokio, Axum | API, business logic, validasi, dan keamanan server. |
+| Database | Konfigurasi `DATABASE_URL` | Implementasi pool, migration, dan seed dikerjakan pada branch terkait. |
+
+Struktur utama:
+
+```text
+backend/   Rust API dan modul backend
+frontend/  React + Vite
+docs/      Requirement dan spesifikasi
+```
+
+Data lokal tidak dibuat di branch `main`; seed dan fixture dikerjakan pada branch lain.
 
 [Next.js di Vercel](https://vercel.com/docs/frameworks/full-stack/nextjs) · [Integrasi Supabase dan Vercel](https://supabase.com/docs/guides/integrations/vercel-marketplace)
 
-1. **Buat repo kode** dari template Next.js + Supabase, gunakan npm dan commit lockfile. Jalankan `npm install` dan `npm run dev` setelah scaffold dan konfigurasi tersedia.
-2. **Siapkan data** di Supabase. Raka dan Rizkia menyusun migrasi skema, aturan akses, dan transaksi. Raka membuat seed sintetis Mochi Hipud dan contoh CSV/bon. Minta tautan atau file kalkulator dan website menu untuk memeriksa format, rumus, serta satuan sebelum adaptasi data.
-3. **Atur environment.** Catat di `.env.example` nama variabel Supabase URL dan publishable key. Taruh kunci model dan kredensial database/server yang diperlukan pada environment server. Gunakan konfigurasi terpisah untuk preview dan rilis.
-4. **Bangun satu alur utuh dahulu.** Login → baca resep → draft pembelian → persetujuan → transaksi dan simulasi HPP. Gunakan kalkulator yang sama untuk UI dan agen, kemudian lanjutkan invoice, OCR, CSV dan fitur rilis lain.
-5. **Deploy dan verifikasi.** Salma menghubungkan repo kode ke Vercel, mengatur environment, dan deploy preview. Raka menyerahkan commit serta petunjuk migrasi/seed. Ratu menguji QR/URL dari browser baru, memeriksa akun demo dan menyetujui rilis setelah semua uji lulus.
+1. Backend: `cd backend`, salin `.env.example` menjadi `.env`, lalu jalankan `cargo run`.
+2. Frontend: `cd frontend`, jalankan `npm install`, lalu `npm run dev`.
+3. Backend berjalan di `http://localhost:8080`; health check tersedia di `GET /health`.
+4. Frontend membaca alamat API dari `VITE_API_BASE_URL`.
 
 ## Dokumen produk
 
@@ -45,3 +52,8 @@ Gunakan profil demo Mochi Hipud dengan satu menu mochi dan data biaya sintetis �
 - [SRS](SRS-INVOA-AGENT.md)
 
 PRD menetapkan cakupan dan SRS merinci kebutuhan sistem. Lihat [FRS](FRS-INVOA-AGENT.md), [NFR](NFR-INVOA-AGENT.md), dan [Kanban](KANBAN-INVOA.md) untuk skenario uji, target mutu, dan pembagian kerja. Workspace ini berisi spesifikasi, sehingga instruksi setup di atas menjadi rencana untuk repo kode aplikasi.
+
+- [Spesifikasi halaman dan komponen menu 1–7](SPESIFIKASI-UI-INVOA.md)
+
+- [Frontend Requirements](docs/requirements/fe-requirements.md)
+- [Backend Requirements](docs/requirements/be-requirements.md)
