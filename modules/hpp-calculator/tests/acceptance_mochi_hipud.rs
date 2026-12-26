@@ -57,17 +57,19 @@ fn end_to_end_mochi_hipud_purchase_simulation_and_json_contract() {
         simulation: SimulationOptions::default(),
     };
 
+    // Exact 4-field schema matching modules/agent-security/contracts/tools.json.
     let tool_input = serde_json::from_value::<SimulateHppToolInput>(serde_json::json!({
         "menu_id": "menu_mochi_original",
         "simulated_ingredient_prices": [
             { "ingredient_id": "ing_gula", "unit_price_rp": simulated_gula_rp_per_g }
         ],
-        "target_food_cost_pct": 35.0,
-        "target_margin_pct": 65.0
+        "target_food_cost_pct": 35.0
     }))
     .unwrap();
 
-    let merged = apply_tool_input(base_request, &tool_input).unwrap();
+    let mut merged = apply_tool_input(base_request, &tool_input).unwrap();
+    // Target margin simulation is supplied via API/UI SimulationOptions per FRS F-07.
+    merged.simulation.target_margin_pct = Some(65.0);
     let report = calculate_menu_hpp(&merged).unwrap();
 
     assert_eq!(report.active.hpp_per_portion_rp, 6_300);
@@ -92,4 +94,10 @@ fn end_to_end_mochi_hipud_purchase_simulation_and_json_contract() {
     assert_eq!(serialized["active"]["hpp_per_portion_rp"], 6300);
     assert_eq!(serialized["simulated"]["hpp_per_portion_rp"], 6550);
     assert_eq!(serialized["requires_separate_hpp_approval"], true);
+    assert!(serialized["active"]["batch_breakdown"].is_array());
+    assert!(serialized["active"]["ingredient_breakdown"].is_array());
+    assert_eq!(
+        serialized["rounding_policy"]["rupiah_rounding"],
+        "half_away_from_zero"
+    );
 }

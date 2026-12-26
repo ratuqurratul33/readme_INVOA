@@ -27,6 +27,6 @@ docker run --rm -v "${PWD}/modules/hpp-calculator:/work" -v invoa-cargo-registry
 
 ## Serah Terima Tim
 
-- **Ke Ratu (`ratuqurratul33`):** panggil `invoa_hpp_calculator::calculate_menu_hpp` dari endpoint backend Rust untuk `/api/menus/:id/hpp` dan `/api/agent/drafts`.
+- **Ke Ratu (`ratuqurratul33`):** panggil `invoa_hpp_calculator::calculate_menu_hpp` dari endpoint backend Rust (mis. usulan route `/api/menus/:id/hpp` dan `/api/agent/drafts`).
 - **Ke Rizkia (`luminariadev`):** gunakan `apply_tool_input` untuk meneruskan argumen tool `simulate_hpp_food_cost` dari `modules/agent-security/contracts/tools.json`.
 - **Ke Salma:** rujuk `contracts/hpp-calculator-contract.md` untuk membedakan `active`, `simulated`, dan `discounted_active` pada halaman Menu & HPP.

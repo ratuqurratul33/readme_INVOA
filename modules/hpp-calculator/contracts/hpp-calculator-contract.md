@@ -15,12 +15,13 @@ pub fn calculate_menu_hpp(request: &MenuHppRequest) -> Result<MenuHppReport, Cal
 
 - `QTY_SCALE = 1_000` (selaras PostgreSQL `NUMERIC(14,3)`).
 - `PRICE_SCALE = 10_000` (selaras PostgreSQL `NUMERIC(14,4)`, menjaga `17.5000` Rp/g tetap eksak).
-- Konversi yang didukung: `kg <-> g`, `l <-> ml`, `pcs` (alias: `gr`, `gram`, `kilo`, `kilogram`, `mililiter`, `lt`, `liter`, `pc`, `buah`, `box`, `bungkus`, `porsi`). Satuan tidak kompatibel mengembalikan `UNIT_MISMATCH`.
+- Konversi dilakukan menuju satuan dasar: `kg -> g`, `l -> ml`, dan `pcs` (alias: `gr`, `gram`, `kilo`, `kilogram`, `mililiter`, `lt`, `liter`, `pc`, `buah`, `box`, `bungkus`, `porsi`). Satuan tidak kompatibel mengembalikan `UNIT_MISMATCH`.
 - Rupiah bulat per batch/porsi dibulatkan `half_away_from_zero`.
 - Persentase `food_cost_pct` dan `gross_margin_pct` dibulatkan ke 2 desimal (`half_away_from_zero`).
 - Harga jual rekomendasi target memakai `ceil` agar food cost tetap `<= target_food_cost_pct` (dan margin `>= target_margin_pct`), disertai pembulatan komersial ke kelipatan Rp500 ke atas.
+- `requires_separate_hpp_approval` hanya bernilai `true` jika ada bahan yang benar-benar dipakai pada resep komponen dan harga simulasinya berbeda dari harga dasar aktif.
 
-## 3. Input Tool Kompatibel PR #17 (`simulate_hpp_food_cost`)
+## 3. Input Tool Kompatibel `modules/agent-security/contracts/tools.json` (`simulate_hpp_food_cost`)
 
 ```json
 {
@@ -28,20 +29,61 @@ pub fn calculate_menu_hpp(request: &MenuHppRequest) -> Result<MenuHppReport, Cal
   "simulated_ingredient_prices": [
     { "ingredient_id": "ing_gula", "unit_price_rp": 17.5 }
   ],
-  "target_food_cost_pct": 35.0,
-  "target_margin_pct": 65.0
+  "simulated_selling_price_rp": 20000,
+  "target_food_cost_pct": 35.0
 }
 ```
 
-Field asing (misalnya `profile_id`) ditolak otomatis oleh `#[serde(deny_unknown_fields)]`.
+Seluruh field asing (termasuk `profile_id` atau `target_margin_pct`) ditolak oleh `#[serde(deny_unknown_fields)]`. Batas validasi `apply_tool_input`: panjang `menu_id`/`ingredient_id` `1..=64`, maksimal `32` override bahan, `simulated_selling_price_rp >= 1`, `unit_price_rp > 0`, dan `target_food_cost_pct` di `1..=99`. Input `target_margin_pct` (`0.. <100`) tetap tersedia pada `SimulationOptions` untuk kebutuhan API/UI (`FRS` F-07).
 
-## 4. Contoh Output JSON (`MenuHppReport`, Mochi Original Box)
+## 4. Contoh Output JSON Lengkap (`MenuHppReport`, Mochi Original Box)
 
 ```json
 {
   "menu_id": "menu_mochi_original",
   "menu_name": "Mochi Original Box",
   "active": {
+    "batch_breakdown": [
+      {
+        "component_id": "rc_mochi_original",
+        "component_name": "Batch Mochi Original",
+        "batch_portions": 10.0,
+        "portions_per_menu": 1.0,
+        "batch_cost_rp": 48000,
+        "cost_per_component_portion_rp": 4800,
+        "cost_per_menu_portion_rp": 4800
+      }
+    ],
+    "ingredient_breakdown": [
+      {
+        "component_id": "rc_mochi_original",
+        "ingredient_id": "ing_gula",
+        "ingredient_name": "Gula Pasir",
+        "qty_base": 1000.0,
+        "base_unit": "g",
+        "active_unit_price_rp": 15.0,
+        "used_unit_price_rp": 15.0,
+        "latest_purchase_price_rp": 17.5,
+        "base_price_effective_at": "2026-12-01T00:00:00Z",
+        "batch_cost_rp": 15000,
+        "cost_per_portion_rp": 1500,
+        "is_overridden": false
+      },
+      {
+        "component_id": "rc_mochi_original",
+        "ingredient_id": "ing_tepung_ketan",
+        "ingredient_name": "Tepung Ketan",
+        "qty_base": 1500.0,
+        "base_unit": "g",
+        "active_unit_price_rp": 22.0,
+        "used_unit_price_rp": 22.0,
+        "latest_purchase_price_rp": 22.0,
+        "base_price_effective_at": "2026-12-01T00:00:00Z",
+        "batch_cost_rp": 33000,
+        "cost_per_portion_rp": 3300,
+        "is_overridden": false
+      }
+    ],
     "component_cost_per_portion_rp": 4800,
     "packaging_cost_rp": 1500,
     "direct_other_cost_rp": 0,
@@ -52,6 +94,47 @@ Field asing (misalnya `profile_id`) ditolak otomatis oleh `#[serde(deny_unknown_
     "is_loss": false
   },
   "simulated": {
+    "batch_breakdown": [
+      {
+        "component_id": "rc_mochi_original",
+        "component_name": "Batch Mochi Original",
+        "batch_portions": 10.0,
+        "portions_per_menu": 1.0,
+        "batch_cost_rp": 50500,
+        "cost_per_component_portion_rp": 5050,
+        "cost_per_menu_portion_rp": 5050
+      }
+    ],
+    "ingredient_breakdown": [
+      {
+        "component_id": "rc_mochi_original",
+        "ingredient_id": "ing_gula",
+        "ingredient_name": "Gula Pasir",
+        "qty_base": 1000.0,
+        "base_unit": "g",
+        "active_unit_price_rp": 15.0,
+        "used_unit_price_rp": 17.5,
+        "latest_purchase_price_rp": 17.5,
+        "base_price_effective_at": "2026-12-01T00:00:00Z",
+        "batch_cost_rp": 17500,
+        "cost_per_portion_rp": 1750,
+        "is_overridden": true
+      },
+      {
+        "component_id": "rc_mochi_original",
+        "ingredient_id": "ing_tepung_ketan",
+        "ingredient_name": "Tepung Ketan",
+        "qty_base": 1500.0,
+        "base_unit": "g",
+        "active_unit_price_rp": 22.0,
+        "used_unit_price_rp": 22.0,
+        "latest_purchase_price_rp": 22.0,
+        "base_price_effective_at": "2026-12-01T00:00:00Z",
+        "batch_cost_rp": 33000,
+        "cost_per_portion_rp": 3300,
+        "is_overridden": false
+      }
+    ],
     "component_cost_per_portion_rp": 5050,
     "packaging_cost_rp": 1500,
     "direct_other_cost_rp": 0,
@@ -80,6 +163,13 @@ Field asing (misalnya `profile_id`) ditolak otomatis oleh `#[serde(deny_unknown_
     "theoretical_price_for_margin_rp": 18715,
     "rounded_price_500_for_margin_rp": 19000,
     "achieved_margin_pct": 65.53
+  },
+  "rounding_policy": {
+    "qty_scale": 1000,
+    "price_scale": 10000,
+    "rupiah_rounding": "half_away_from_zero",
+    "percentage_decimals": 2,
+    "commercial_price_step_rp": 500
   }
 }
 ```
@@ -91,9 +181,9 @@ Field asing (misalnya `profile_id`) ditolak otomatis oleh `#[serde(deny_unknown_
 | `UNIT_MISMATCH` | Satuan tidak dikenal atau tidak kompatibel dengan `base_unit` |
 | `RECIPE_REQUIRED` | Menu tidak punya komponen resep atau komponen tanpa bahan |
 | `INGREDIENT_NOT_FOUND` | Bahan pada resep atau override simulasi tidak ada pada daftar bahan |
-| `COST_DATA_INCOMPLETE` | `batch_portions`, `portions_per_menu`, atau harga bahan `<= 0` / tidak valid |
-| `INVALID_MARGIN` | `target_food_cost_pct` di luar `(0, 100)` atau `target_margin_pct` di luar `[0, 100)` |
-| `INVALID_INPUT` | Nilai negatif/non-finite, duplikat bahan/override, diskon `>= selling_price_rp`, atau `menu_id` tidak cocok |
+| `COST_DATA_INCOMPLETE` | `batch_portions`, `portions_per_menu`, harga bahan dasar, harga simulasi (`calculate_menu_hpp`), atau HPP target rekomendasi `<= 0` / tidak valid |
+| `INVALID_MARGIN` | `target_food_cost_pct` di luar `1..=99` (`apply_tool_input`) atau `(0, 100)` (`calculate_menu_hpp`), atau `target_margin_pct` di luar `[0, 100)` |
+| `INVALID_INPUT` | `qty`/`total_price_rp`/`selling_price_rp`/`simulated_selling_price_rp` `<= 0`, biaya kemasan/langsung negatif, duplikat ID bahan/komponen/override, diskon `< 0` atau `>= selling_price_rp`, bounds tool (`id` 1..64, override > 32, harga tool `<= 0`), atau overflow/non-finite |
 
 ## 6. Hitungan Manual Pembanding
 

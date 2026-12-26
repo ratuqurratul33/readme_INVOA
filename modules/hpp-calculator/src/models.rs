@@ -45,6 +45,7 @@ pub struct SimulationOptions {
     pub selling_price_rp: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_food_cost_pct: Option<f64>,
+    /// Supported for API/UI pricing simulation per FRS F-07.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_margin_pct: Option<f64>,
 }
@@ -66,8 +67,7 @@ pub struct MenuHppRequest {
     pub simulation: SimulationOptions,
 }
 
-/// Compatible with PR #17 `contracts/tools.json` (`simulate_hpp_food_cost`)
-/// plus optional `target_margin_pct` from FRS F-07.
+/// Strictly matches `modules/agent-security/contracts/tools.json` (`simulate_hpp_food_cost`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SimulateHppToolInput {
@@ -78,8 +78,6 @@ pub struct SimulateHppToolInput {
     pub simulated_selling_price_rp: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_food_cost_pct: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target_margin_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

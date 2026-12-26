@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 pub const QTY_SCALE: i128 = 1_000;
 /// Unit price scaling factor matching PostgreSQL NUMERIC(14,4).
 pub const PRICE_SCALE: i128 = 10_000;
+// IEEE-754 f64 represents every integer exactly up to 2^53.
+const MAX_EXACT_INT_F64: f64 = 9_007_199_254_740_992.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -12,6 +14,16 @@ pub enum BaseUnit {
     G,
     Ml,
     Pcs,
+}
+
+impl BaseUnit {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::G => "g",
+            Self::Ml => "ml",
+            Self::Pcs => "pcs",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +51,16 @@ impl Unit {
         }
     }
 
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::G => "g",
+            Self::Kg => "kg",
+            Self::Ml => "ml",
+            Self::L => "l",
+            Self::Pcs => "pcs",
+        }
+    }
+
     pub const fn base_unit(self) -> BaseUnit {
         match self {
             Self::G | Self::Kg => BaseUnit::G,
@@ -63,16 +85,16 @@ pub(crate) fn scale_f64(value: f64, scale: i128, label: &str) -> Result<i128, Ca
         ));
     }
     let scaled = value * (scale as f64);
-    if !scaled.is_finite() || scaled.abs() > (i64::MAX as f64) {
+    if !scaled.is_finite() || scaled.abs() > MAX_EXACT_INT_F64 {
         return Err(CalculationError::new(
             ErrorCode::InvalidInput,
-            format!("{label} berada di luar batas perhitungan."),
+            format!("{label} berada di luar batas presisi perhitungan."),
         ));
     }
     Ok(scaled.round() as i128)
 }
 
-pub(crate) fn div_round_half_up(
+pub(crate) fn div_round_half_away_from_zero(
     numerator: i128,
     denominator: i128,
 ) -> Result<i128, CalculationError> {
@@ -126,12 +148,11 @@ pub fn convert_to_base_scaled(
         ));
     }
     if from.base_unit() != target_base {
+        let from_str = from.as_str();
+        let target_str = target_base.as_str();
         return Err(CalculationError::new(
             ErrorCode::UnitMismatch,
-            format!(
-                "Satuan {:?} tidak kompatibel dengan satuan dasar {:?}.",
-                from, target_base
-            ),
+            format!("Satuan '{from_str}' tidak kompatibel dengan satuan dasar '{target_str}'."),
         ));
     }
     let raw_scaled = scale_f64(qty, QTY_SCALE, "Jumlah bahan")?;
@@ -168,7 +189,14 @@ pub fn unit_price_per_base_scaled(
         .ok_or_else(|| {
             CalculationError::new(ErrorCode::InvalidInput, "Nominal pembelian melebihi batas.")
         })?;
-    div_round_half_up(numerator, qty_base_scaled)
+    let unit_price_scaled = div_round_half_away_from_zero(numerator, qty_base_scaled)?;
+    if unit_price_scaled <= 0 {
+        return Err(CalculationError::new(
+            ErrorCode::InvalidInput,
+            "Harga per satuan dasar terlalu kecil setelah pembulatan presisi 0,0001.",
+        ));
+    }
+    Ok(unit_price_scaled)
 }
 
 #[cfg(test)]
@@ -193,16 +221,30 @@ mod tests {
 
     #[test]
     fn computes_exact_scaled_price_per_base_unit() {
-        // 10 kg Rp175.000 -> Rp17.5000/g (175_000 scaled by PRICE_SCALE 10_000)
         assert_eq!(
             unit_price_per_base_scaled(175_000, 10.0, Unit::Kg, BaseUnit::G).unwrap(),
             175_000
         );
-        // 1 kg Rp20.000 -> Rp20.0000/g (200_000 scaled)
         assert_eq!(
             unit_price_per_base_scaled(20_000, 1.0, Unit::Kg, BaseUnit::G).unwrap(),
             200_000
         );
+        // Repeating division: 10.000 / 3 g = 3333.3333 Rp/g
+        assert_eq!(
+            unit_price_per_base_scaled(10_000, 3.0, Unit::G, BaseUnit::G).unwrap(),
+            33_333_333
+        );
+    }
+
+    #[test]
+    fn rounds_half_away_from_zero_and_ceils_accurately() {
+        assert_eq!(div_round_half_away_from_zero(5, 2).unwrap(), 3);
+        assert_eq!(div_round_half_away_from_zero(-5, 2).unwrap(), -3);
+        assert_eq!(div_round_half_away_from_zero(1, 3).unwrap(), 0);
+        assert_eq!(div_round_half_away_from_zero(2, 3).unwrap(), 1);
+        assert_eq!(div_ceil_positive(1_000, 500).unwrap(), 2);
+        assert_eq!(div_ceil_positive(1_001, 500).unwrap(), 3);
+        assert_eq!(div_ceil_positive(0, 500).unwrap(), 0);
     }
 
     #[test]
@@ -222,7 +264,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unit_mismatch_and_invalid_numeric_inputs() {
+    fn rejects_unit_mismatch_overflow_and_invalid_numeric_inputs() {
         assert_eq!(
             convert_to_base_scaled(1.0, Unit::Kg, BaseUnit::Ml)
                 .unwrap_err()
@@ -257,6 +299,17 @@ mod tests {
             unit_price_per_base_scaled(-500, 1.0, Unit::Kg, BaseUnit::G)
                 .unwrap_err()
                 .code,
+            ErrorCode::InvalidInput
+        );
+        // Tiny unit price rounding to 0.0000 Rp/g must fail instead of returning Ok(0).
+        assert_eq!(
+            unit_price_per_base_scaled(1, 100.0, Unit::Kg, BaseUnit::G)
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidInput
+        );
+        assert_eq!(
+            scale_f64(1e15, QTY_SCALE, "test").unwrap_err().code,
             ErrorCode::InvalidInput
         );
     }

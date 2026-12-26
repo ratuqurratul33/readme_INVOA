@@ -1,7 +1,7 @@
-pub mod error;
-pub mod hpp;
-pub mod models;
-pub mod units;
+mod error;
+mod hpp;
+mod models;
+mod units;
 
 pub use error::{CalculationError, ErrorCode};
 pub use hpp::{apply_tool_input, calculate_menu_hpp};
