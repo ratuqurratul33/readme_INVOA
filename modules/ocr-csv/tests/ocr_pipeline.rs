@@ -231,11 +231,29 @@ fn revise_cancel_and_confirm_enforce_idempotency_br08_and_profile_isolation() {
     .unwrap_err();
     assert_eq!(cross_err.code, ErrorCode::ForbiddenProfile);
 
-    // Revise to 8 kg Rp140.000 increments version, then back to 10 kg Rp175.000.
     let v2 = revise_ocr_draft(
         &draft,
         "profile_mochi_hipud_demo",
         1,
+        OcrDraftPatch {
+            quantity_scaled: Some(8_000),
+            total_price_rp: Some(140_000),
+            ..Default::default()
+        },
+        &ctx,
+    )
+    .unwrap();
+    assert_eq!(v2.version, 2);
+    assert_eq!(v2.impact.as_ref().unwrap().cash_after_rp, 860_000);
+    assert_eq!(
+        v2.impact.as_ref().unwrap().stock_after_base_scaled,
+        13_000 * QTY_SCALE
+    );
+
+    let v3 = revise_ocr_draft(
+        &v2,
+        "profile_mochi_hipud_demo",
+        2,
         OcrDraftPatch {
             quantity_scaled: Some(10_000),
             total_price_rp: Some(175_000),
@@ -244,12 +262,12 @@ fn revise_cancel_and_confirm_enforce_idempotency_br08_and_profile_isolation() {
         &ctx,
     )
     .unwrap();
-    assert_eq!(v2.version, 2);
-    assert!(!v2.needs_correction);
+    assert_eq!(v3.version, 3);
+    assert!(!v3.needs_correction);
 
     // Stale expected_version rejected.
     let stale_err = revise_ocr_draft(
-        &v2,
+        &v3,
         "profile_mochi_hipud_demo",
         1,
         OcrDraftPatch::default(),
@@ -260,14 +278,13 @@ fn revise_cancel_and_confirm_enforce_idempotency_br08_and_profile_isolation() {
 
     let mut store = InMemoryImportStore::new(ctx);
 
-    // Cross-profile confirm rejected.
     let err_cross =
-        confirm_ocr_purchase(&mut store, &v2, "other_profile", 2, "idem_ocr_1").unwrap_err();
+        confirm_ocr_purchase(&mut store, &v3, "other_profile", 3, "idem_ocr_1").unwrap_err();
     assert_eq!(err_cross.code, ErrorCode::ForbiddenProfile);
 
     // First confirm updates cash, stock, latest_purchase_price, NOT base_unit_price (BR-08).
     let res1 =
-        confirm_ocr_purchase(&mut store, &v2, "profile_mochi_hipud_demo", 2, "idem_ocr_1").unwrap();
+        confirm_ocr_purchase(&mut store, &v3, "profile_mochi_hipud_demo", 3, "idem_ocr_1").unwrap();
     assert!(!res1.replayed);
     assert_eq!(res1.draft.status, DraftStatus::Approved);
     assert_eq!(store.cash_balance_rp("cash_kas_utama"), Some(825_000));
@@ -278,14 +295,16 @@ fn revise_cancel_and_confirm_enforce_idempotency_br08_and_profile_isolation() {
     assert_eq!(store.purchases.len(), 1);
     assert_eq!(store.cash_movements.len(), 1);
     assert_eq!(store.stock_movements.len(), 1);
+    assert_eq!(store.stock_movements[0].source_type, "purchase");
     assert_eq!(store.price_histories.len(), 1);
     assert_eq!(store.price_histories[0].price_kind, "purchase_history");
     assert_eq!(store.audit_logs.len(), 1);
     assert_eq!(store.audit_logs[0].source_channel, "ocr");
+    assert_eq!(store.audit_logs[0].entity_type, "purchase");
 
     // Second confirm with same Idempotency-Key replays safely with zero duplicate mutation.
     let res2 =
-        confirm_ocr_purchase(&mut store, &v2, "profile_mochi_hipud_demo", 2, "idem_ocr_1").unwrap();
+        confirm_ocr_purchase(&mut store, &v3, "profile_mochi_hipud_demo", 3, "idem_ocr_1").unwrap();
     assert!(res2.replayed);
     assert_eq!(store.cash_balance_rp("cash_kas_utama"), Some(825_000));
     assert_eq!(
@@ -300,11 +319,94 @@ fn revise_cancel_and_confirm_enforce_idempotency_br08_and_profile_isolation() {
         &mut store,
         &res1.draft,
         "profile_mochi_hipud_demo",
-        2,
+        3,
         "idem_ocr_2",
     )
     .unwrap_err();
     assert_eq!(err_new_key.code, ErrorCode::ConflictVersion);
+
+    // Re-uploading the same supplier + receipt number under a new draft ID and key is rejected.
+    let dup_draft = extract_purchase_draft("ocr_bon_dup", svg, &store.context, &extractor).unwrap();
+    let err_dup_bon = confirm_ocr_purchase(
+        &mut store,
+        &dup_draft,
+        "profile_mochi_hipud_demo",
+        1,
+        "idem_ocr_dup_bon",
+    )
+    .unwrap_err();
+    assert_eq!(err_dup_bon.code, ErrorCode::DuplicateRequest);
+}
+
+#[test]
+fn retains_invalid_receipt_date_and_detects_line_math_mismatch_across_revisions() {
+    let ctx = mochi_hipud_context();
+    let extractor = StaticExtractor(Ok(ReceiptExtraction {
+        receipt_number: Some("TBJ-BAD-DATE".into()),
+        receipt_date: Some("2026-02-30".into()),
+        supplier_name: Some("Toko Bahan Jaya".into()),
+        item_name: Some("Gula Pasir".into()),
+        quantity_raw: Some("10".into()),
+        unit_raw: Some("kg".into()),
+        unit_price_rp: Some(17_500),
+        line_total_rp: Some(170_000),
+        receipt_total_rp: Some(170_000),
+        raw_lines: vec!["Toko Bahan Jaya".into(), "Gula Pasir".into()],
+    }));
+
+    let draft = extract_purchase_draft("ocr_date_01", b"dummy", &ctx, &extractor).unwrap();
+    assert!(draft.needs_correction);
+    assert!(draft.uncertain_fields.contains(&"receipt_date".to_string()));
+    assert!(
+        draft
+            .uncertain_fields
+            .contains(&"total_price_rp".to_string())
+    );
+    assert!(
+        draft
+            .warnings
+            .iter()
+            .any(|w| w.contains("tidak cocok dengan jumlah x harga satuan"))
+    );
+
+    // Patching an unrelated field must not clear the invalid date or total uncertainty.
+    let revised = revise_ocr_draft(
+        &draft,
+        "profile_mochi_hipud_demo",
+        1,
+        OcrDraftPatch {
+            ingredient_id: Some("ing_gula".into()),
+            ..Default::default()
+        },
+        &ctx,
+    )
+    .unwrap();
+    assert!(revised.needs_correction);
+    assert!(
+        revised
+            .uncertain_fields
+            .contains(&"receipt_date".to_string())
+    );
+    assert!(
+        revised
+            .uncertain_fields
+            .contains(&"total_price_rp".to_string())
+    );
+
+    // Fixing both date and total resolves correction flags cleanly.
+    let fixed = revise_ocr_draft(
+        &revised,
+        "profile_mochi_hipud_demo",
+        2,
+        OcrDraftPatch {
+            receipt_date: Some("2026-12-24".into()),
+            total_price_rp: Some(175_000),
+            ..Default::default()
+        },
+        &ctx,
+    )
+    .unwrap();
+    assert!(!fixed.needs_correction);
 }
 
 #[test]
@@ -314,7 +416,6 @@ fn rejects_insufficient_balance_and_stale_cash_snapshot_on_confirm() {
     let draft =
         extract_purchase_draft("ocr_bon_03", svg, &ctx, &SyntheticSvgReceiptExtractor).unwrap();
 
-    // Insufficient balance.
     let mut poor_ctx = ctx.clone();
     poor_ctx.cash_accounts[0].balance_rp = 100_000;
     let poor_draft = extract_purchase_draft(

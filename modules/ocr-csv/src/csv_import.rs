@@ -83,9 +83,9 @@ pub struct CsvImportPreview {
     pub rows: Vec<CsvPreviewRow>,
     pub summary: CsvPreviewSummary,
     pub impact: CsvImpactPreview,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) raw_rows: Vec<Vec<String>>,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) row_overrides: HashMap<usize, HashMap<String, String>>,
 }
 
@@ -252,6 +252,13 @@ pub fn preview_csv_import(
     ctx: &ProfileContext,
     options: CsvPreviewOptions<'_>,
 ) -> Result<CsvImportPreview, OcrCsvError> {
+    let filename = filename.into();
+    if has_unsafe_chars(&filename) {
+        return Err(OcrCsvError::new(
+            ErrorCode::InvalidInput,
+            "Nama berkas CSV mengandung karakter tidak diizinkan.",
+        ));
+    }
     let max_rows = options.max_rows.unwrap_or(MAX_CSV_ROWS);
     let cleaned = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     if cleaned.trim().is_empty() {
@@ -284,6 +291,12 @@ pub fn preview_csv_import(
         return Err(OcrCsvError::new(
             ErrorCode::InvalidInput,
             format!("Jumlah kolom CSV harus 1 sampai {MAX_CSV_COLUMNS}."),
+        ));
+    }
+    if headers.iter().any(|h| has_unsafe_chars(h)) {
+        return Err(OcrCsvError::new(
+            ErrorCode::InvalidInput,
+            "Header CSV mengandung karakter kontrol atau BiDi tidak diizinkan.",
         ));
     }
 
@@ -319,14 +332,32 @@ pub fn preview_csv_import(
         Some(suggester) => match suggester.suggest(dataset, &headers, &sample_rows) {
             Ok(ai_map) => {
                 let mut normalized = HashMap::new();
+                let mut used_cols = HashSet::new();
+                let mut valid_ai_map = true;
                 for &field in dataset_fields(dataset) {
                     let mapped = ai_map
                         .get(field)
                         .copied()
                         .filter(|&idx| idx < headers.len());
+                    if let Some(col) = mapped
+                        && !used_cols.insert(col)
+                    {
+                        valid_ai_map = false;
+                        break;
+                    }
                     normalized.insert(field.to_string(), mapped);
                 }
-                (normalized, MappingSource::Ai)
+                let all_required_mapped = required_fields(dataset)
+                    .iter()
+                    .all(|&req| normalized.get(req).and_then(|opt| *opt).is_some());
+                if valid_ai_map && all_required_mapped {
+                    (normalized, MappingSource::Ai)
+                } else {
+                    (
+                        suggest_local_mapping(dataset, &headers),
+                        MappingSource::LocalFallback,
+                    )
+                }
             }
             Err(_) => (
                 suggest_local_mapping(dataset, &headers),
@@ -357,7 +388,7 @@ pub fn preview_csv_import(
         batch_id: batch_id.into(),
         profile_id: ctx.profile_id.clone(),
         dataset,
-        filename: filename.into(),
+        filename,
         version: 1,
         status: ImportBatchStatus::Preview,
         content_fingerprint,
@@ -402,20 +433,23 @@ pub fn revise_csv_preview(
     let mut mapping = preview.mapping.clone();
     let mut mapping_source = preview.mapping_source;
     if let Some(new_map) = patch.mapping {
-        mapping.clear();
-        for &field in dataset_fields(preview.dataset) {
-            let mapped = new_map
-                .get(field)
-                .copied()
-                .flatten()
-                .filter(|&idx| idx < preview.headers.len());
-            mapping.insert(field.to_string(), mapped);
+        let valid_fields = dataset_fields(preview.dataset);
+        for (field, col_opt) in new_map {
+            if !valid_fields.contains(&field.as_str()) {
+                return Err(OcrCsvError::new(
+                    ErrorCode::InvalidInput,
+                    format!("Kolom target \"{field}\" tidak dikenal untuk dataset ini."),
+                ));
+            }
+            let mapped = col_opt.filter(|&idx| idx < preview.headers.len());
+            mapping.insert(field, mapped);
         }
         mapping_source = MappingSource::Manual;
     }
 
     let expense_mode = patch.expense_mode.unwrap_or(preview.expense_mode);
     let mut row_overrides = preview.row_overrides.clone();
+    let valid_fields = dataset_fields(preview.dataset);
     for (row_idx, edits) in patch.row_edits {
         if row_idx == 0 || row_idx > preview.raw_rows.len() {
             return Err(OcrCsvError::new(
@@ -425,6 +459,12 @@ pub fn revise_csv_preview(
         }
         let entry = row_overrides.entry(row_idx).or_default();
         for (field, value) in edits {
+            if !valid_fields.contains(&field.as_str()) {
+                return Err(OcrCsvError::new(
+                    ErrorCode::InvalidInput,
+                    format!("Kolom \"{field}\" tidak dikenal untuk dataset ini."),
+                ));
+            }
             entry.insert(field, value.trim().to_string());
         }
     }
@@ -478,8 +518,8 @@ pub fn cancel_csv_import(
     Ok(cancelled)
 }
 
-/// Validates isolation, idempotency, batch fingerprint dedup, version, and cash balance
-/// before delegating atomic import commit to `CsvImportSink`.
+/// Validates isolation, idempotency, batch fingerprint dedup, version, and non-empty valid rows
+/// before delegating atomic commit (including live per-account cash balance checks) to `CsvImportSink`.
 pub fn confirm_csv_import(
     sink: &mut dyn CsvImportSink,
     preview: &CsvImportPreview,
@@ -498,6 +538,12 @@ pub fn confirm_csv_import(
         ));
     }
     if let Some(previous) = sink.find_idempotent_import(session_profile_id, key) {
+        if previous.batch_id != preview.batch_id {
+            return Err(OcrCsvError::new(
+                ErrorCode::DuplicateRequest,
+                "Idempotency-Key sudah dipakai untuk batch impor lain.",
+            ));
+        }
         return Ok(ConfirmCsvResult {
             replayed: true,
             ..previous
@@ -527,6 +573,12 @@ pub fn confirm_csv_import(
             "Berkas CSV yang identik sudah pernah diimpor sebelumnya.",
         ));
     }
+    if preview.summary.valid == 0 {
+        return Err(OcrCsvError::new(
+            ErrorCode::InvalidInput,
+            "Tidak ada baris valid untuk diimpor.",
+        ));
+    }
 
     sink.commit_csv_import(preview, key)
 }
@@ -553,23 +605,24 @@ pub(crate) fn evaluate_rows(
         CsvDataset::Recipe => ctx
             .existing_recipe_keys
             .iter()
-            .map(|k| format!("recipe:{k}"))
+            .map(|k| format!("recipe:{}", normalize_composite_key(k)))
             .collect(),
         CsvDataset::Invoice => ctx
             .existing_invoice_keys
             .iter()
-            .map(|k| format!("invoice:{k}"))
+            .map(|k| format!("invoice:{}", normalize_composite_key(k)))
             .collect(),
         CsvDataset::Expense => ctx
             .existing_expense_keys
             .iter()
-            .map(|k| format!("expense:{k}"))
+            .map(|k| format!("expense:{}", normalize_composite_key(k)))
             .collect(),
     };
 
     let mut rows = Vec::with_capacity(raw_rows.len());
     let mut cash_delta_rp = 0i64;
-    let mut historical_paid_invoice_count = 0usize;
+    let mut paid_invoice_numbers = HashSet::new();
+    let mut invoice_headers: HashMap<String, (String, String, String)> = HashMap::new();
     let mut stock_additions = Vec::new();
     let mut notes = Vec::new();
 
@@ -604,7 +657,7 @@ pub(crate) fn evaluate_rows(
             }
         }
 
-        validate_dataset_fields(dataset, &values, ctx, &mut issues);
+        validate_dataset_fields(dataset, &values, ctx, &mut invoice_headers, &mut issues);
 
         let key = duplicate_key(dataset, &values);
         let status = if !issues.is_empty() {
@@ -631,18 +684,25 @@ pub(crate) fn evaluate_rows(
                         )
                         && stock_scaled > 0
                     {
-                        let base_scaled = stock_scaled * unit.factor_to_base();
-                        stock_additions.push(StockAddition {
-                            name: name.clone(),
-                            unit: unit.base_unit().as_str().to_string(),
-                            delta_base_scaled: base_scaled,
-                        });
+                        if let Some(base_scaled) = stock_scaled.checked_mul(unit.factor_to_base()) {
+                            stock_additions.push(StockAddition {
+                                name: name.clone(),
+                                unit: unit.base_unit().as_str().to_string(),
+                                delta_base_scaled: base_scaled,
+                            });
+                        } else {
+                            notes.push(format!(
+                                "Stok \"{name}\" melebihi batas perhitungan satuan dasar."
+                            ));
+                        }
                     }
                 }
                 CsvDataset::Invoice => {
                     let st = normalize_key(values.get("Status").map(String::as_str).unwrap_or(""));
                     if st == "lunas" {
-                        historical_paid_invoice_count += 1;
+                        let inv_no =
+                            normalize_key(values.get("Nomor").map(String::as_str).unwrap_or(""));
+                        paid_invoice_numbers.insert(inv_no);
                     }
                 }
                 CsvDataset::Expense => {
@@ -650,7 +710,12 @@ pub(crate) fn evaluate_rows(
                         && let Some(total_raw) = values.get("Total")
                         && let Ok(total_rp) = parse_rupiah_int(total_raw)
                     {
-                        cash_delta_rp = cash_delta_rp.saturating_sub(total_rp);
+                        match cash_delta_rp.checked_sub(total_rp) {
+                            Some(next_delta) => cash_delta_rp = next_delta,
+                            None => notes.push(
+                                "Total pengeluaran melebihi batas perhitungan kas.".to_string(),
+                            ),
+                        }
                     }
                 }
                 CsvDataset::Customer | CsvDataset::Recipe => {}
@@ -709,7 +774,7 @@ pub(crate) fn evaluate_rows(
         cash_delta_rp,
         cash_after_rp,
         revenue_delta_rp: 0,
-        historical_paid_invoice_count,
+        historical_paid_invoice_count: paid_invoice_numbers.len(),
         stock_additions,
         notes,
     };
@@ -721,6 +786,7 @@ fn validate_dataset_fields(
     dataset: CsvDataset,
     values: &HashMap<String, String>,
     ctx: &ProfileContext,
+    invoice_headers: &mut HashMap<String, (String, String, String)>,
     issues: &mut Vec<String>,
 ) {
     if let Some(date) = values.get("Tanggal")
@@ -733,6 +799,14 @@ fn validate_dataset_fields(
     match dataset {
         CsvDataset::Customer => {}
         CsvDataset::Material => {
+            if let Some(cat_raw) = values.get("Kategori")
+                && !cat_raw.is_empty()
+                && !matches!(cat_raw.as_str(), "Bahan" | "Kemasan" | "Operasional")
+            {
+                issues.push(format!(
+                    "Kategori \"{cat_raw}\" harus Bahan, Kemasan, atau Operasional."
+                ));
+            }
             if let Some(unit_raw) = values.get("Satuan")
                 && !unit_raw.is_empty()
                 && let Err(e) = parse_unit(unit_raw)
@@ -744,8 +818,21 @@ fn validate_dataset_fields(
             {
                 // BR-02: opening stock may be zero, never negative.
                 match parse_scaled_decimal(stok_raw, QTY_SCALE) {
-                    Ok(v) if v >= 0 => {}
-                    _ => issues.push("Stok awal tidak boleh negatif.".to_string()),
+                    Ok(v) if v > 0 => {
+                        if values
+                            .get("Tanggal")
+                            .map(String::as_str)
+                            .unwrap_or("")
+                            .is_empty()
+                        {
+                            issues.push(
+                                "Kolom \"Tanggal\" wajib diisi saat stok awal lebih dari nol."
+                                    .to_string(),
+                            );
+                        }
+                    }
+                    Ok(0) => {}
+                    _ => issues.push("Nilai \"Stok\" tidak valid atau negatif.".to_string()),
                 }
             }
             if let Some(price_raw) = values.get("Harga dasar")
@@ -786,16 +873,12 @@ fn validate_dataset_fields(
                 }
             }
             if let (Some(bahan), Some(unit_raw)) = (values.get("Bahan"), values.get("Satuan"))
+                && !bahan.is_empty()
                 && !unit_raw.is_empty()
             {
                 match parse_unit(unit_raw) {
-                    Ok(unit) => {
-                        if let Some(existing) = ctx
-                            .ingredients
-                            .iter()
-                            .find(|i| normalize_key(&i.name) == normalize_key(bahan))
-                            && unit.base_unit() != existing.base_unit
-                        {
+                    Ok(unit) => match ctx.find_ingredient_by_name(bahan) {
+                        Some(existing) if unit.base_unit() != existing.base_unit => {
                             issues.push(format!(
                                 "Satuan \"{}\" tidak kompatibel dengan satuan dasar \"{}\" untuk {}.",
                                 unit.as_str(),
@@ -803,46 +886,84 @@ fn validate_dataset_fields(
                                 existing.name
                             ));
                         }
-                    }
+                        None => {
+                            issues.push(format!(
+                                "Bahan \"{bahan}\" belum terdaftar pada profil aktif."
+                            ));
+                        }
+                        Some(_) => {}
+                    },
                     Err(e) => issues.push(e.message),
                 }
             }
         }
         CsvDataset::Invoice => {
-            if let Some(qty_raw) = values.get("Jumlah")
-                && !qty_raw.is_empty()
+            let parsed_qty = values
+                .get("Jumlah")
+                .filter(|s| !s.is_empty())
+                .map(|s| parse_scaled_decimal(s, QTY_SCALE));
+            if let Some(ref res) = parsed_qty
+                && !matches!(res, Ok(v) if *v > 0)
             {
-                match parse_scaled_decimal(qty_raw, QTY_SCALE) {
-                    Ok(v) if v > 0 => {}
-                    _ => issues
-                        .push("Nilai \"Jumlah\" harus lebih besar dari nol (BR-02).".to_string()),
-                }
+                issues.push("Nilai \"Jumlah\" harus lebih besar dari nol (BR-02).".to_string());
             }
-            if let Some(harga_raw) = values.get("Harga")
-                && !harga_raw.is_empty()
+            let parsed_harga = values
+                .get("Harga")
+                .filter(|s| !s.is_empty())
+                .map(|s| parse_rupiah_int(s));
+            if let Some(ref res) = parsed_harga
+                && !matches!(res, Ok(v) if *v > 0)
             {
-                match parse_rupiah_int(harga_raw) {
-                    Ok(v) if v > 0 => {}
-                    _ => issues.push("Nominal \"Harga\" tidak valid.".to_string()),
-                }
+                issues.push("Nominal \"Harga\" tidak valid.".to_string());
             }
-            if let Some(total_raw) = values.get("Total")
-                && !total_raw.is_empty()
+            let parsed_total = values
+                .get("Total")
+                .filter(|s| !s.is_empty())
+                .map(|s| parse_rupiah_int(s));
+            if let Some(ref res) = parsed_total
+                && !matches!(res, Ok(v) if *v > 0)
             {
-                match parse_rupiah_int(total_raw) {
-                    Ok(v) if v > 0 => {}
-                    _ => issues.push("Nominal \"Total\" tidak valid.".to_string()),
+                issues.push("Nominal \"Total\" tidak valid.".to_string());
+            }
+            if let (Some(Ok(qty_scaled)), Some(Ok(harga_rp)), Some(Ok(total_rp))) =
+                (parsed_qty, parsed_harga, parsed_total)
+                && qty_scaled > 0
+                && harga_rp > 0
+                && total_rp > 0
+            {
+                let expected_total = ((qty_scaled as i128) * (harga_rp as i128)
+                    + (QTY_SCALE as i128) / 2)
+                    / (QTY_SCALE as i128);
+                if expected_total != total_rp as i128 {
+                    issues.push(format!(
+                        "Nominal \"Total\" ({total_rp}) tidak cocok dengan Jumlah x Harga ({expected_total})."
+                    ));
                 }
             }
             if let Some(status_raw) = values.get("Status")
                 && !status_raw.is_empty()
             {
                 let norm = normalize_key(status_raw);
-                if !matches!(
-                    norm.as_str(),
-                    "lunas" | "belum dibayar" | "terbit" | "draft" | "batal"
-                ) {
+                if !matches!(norm.as_str(), "lunas" | "belum dibayar" | "draft" | "batal") {
                     issues.push(format!("Status invoice \"{status_raw}\" tidak dikenali."));
+                }
+            }
+            let inv_no = normalize_key(values.get("Nomor").map(String::as_str).unwrap_or(""));
+            if !inv_no.is_empty() && issues.is_empty() {
+                let header = (
+                    normalize_key(values.get("Pelanggan").map(String::as_str).unwrap_or("")),
+                    values.get("Tanggal").cloned().unwrap_or_default(),
+                    normalize_key(values.get("Status").map(String::as_str).unwrap_or("")),
+                );
+                if let Some(existing) = invoice_headers.get(&inv_no) {
+                    if existing != &header {
+                        issues.push(
+                            "Baris dengan nomor invoice sama harus memiliki pelanggan, tanggal, dan status yang konsisten."
+                                .to_string(),
+                        );
+                    }
+                } else {
+                    invoice_headers.insert(inv_no, header);
                 }
             }
         }
@@ -867,6 +988,13 @@ fn validate_dataset_fields(
     }
 }
 
+fn normalize_composite_key(raw: &str) -> String {
+    raw.split("::")
+        .map(normalize_key)
+        .collect::<Vec<_>>()
+        .join("::")
+}
+
 pub(crate) fn duplicate_key(dataset: CsvDataset, values: &HashMap<String, String>) -> String {
     let get = |k: &str| normalize_key(values.get(k).map(String::as_str).unwrap_or(""));
     match dataset {
@@ -876,11 +1004,16 @@ pub(crate) fn duplicate_key(dataset: CsvDataset, values: &HashMap<String, String
         // Key includes item name so legitimate multi-item invoices share the same invoice number.
         CsvDataset::Invoice => format!("invoice:{}::{}", get("Nomor"), get("Item")),
         CsvDataset::Expense => {
+            let total_norm = values
+                .get("Total")
+                .and_then(|raw| parse_rupiah_int(raw).ok())
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| get("Total"));
             format!(
                 "expense:{}::{}::{}",
                 get("Biaya"),
                 get("Tanggal"),
-                get("Total")
+                total_norm
             )
         }
     }

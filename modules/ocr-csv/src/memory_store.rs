@@ -6,7 +6,8 @@ use crate::models::{
 };
 use crate::ocr::{OcrPurchaseDraft, PurchaseApprovalSink};
 use crate::units::{
-    BaseUnit, PRICE_SCALE, QTY_SCALE, parse_rupiah_int, parse_scaled_decimal, parse_unit,
+    BaseUnit, PRICE_SCALE, QTY_SCALE, divide_scaled_price, parse_rupiah_int, parse_scaled_decimal,
+    parse_unit,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -42,8 +43,8 @@ pub struct StockMovementRecord {
     pub id: String,
     pub profile_id: String,
     pub ingredient_id: String,
-    pub movement_type: String,
-    pub delta_base_scaled: i64,
+    pub source_type: String,
+    pub qty_delta_base: i64,
     pub source_id: String,
 }
 
@@ -93,6 +94,7 @@ pub struct AuditLogRecord {
     pub profile_id: String,
     pub source_channel: String,
     pub action: String,
+    pub entity_type: String,
     pub entity_id: String,
     pub plan_version: u32,
     pub outcome: String,
@@ -182,6 +184,20 @@ impl PurchaseApprovalSink for InMemoryImportStore {
             .ingredient_id
             .clone()
             .ok_or_else(|| OcrCsvError::new(ErrorCode::NeedsCorrection, "Bahan kosong."))?;
+        if let Some(ref receipt_no) = draft.receipt_number {
+            let dup_receipt = self.purchases.iter().any(|p| {
+                p.profile_id == draft.profile_id
+                    && p.supplier_id == supplier_id
+                    && p.receipt_number.as_deref().map(normalize_key).as_deref()
+                        == Some(&normalize_key(receipt_no))
+            });
+            if dup_receipt {
+                return Err(OcrCsvError::new(
+                    ErrorCode::DuplicateRequest,
+                    "Bon dengan nomor dan pemasok yang sama sudah pernah dicatat.",
+                ));
+            }
+        }
 
         let cash_idx = self
             .context
@@ -244,8 +260,8 @@ impl PurchaseApprovalSink for InMemoryImportStore {
             id: format!("sm_{}", self.stock_movements.len() + 1),
             profile_id: draft.profile_id.clone(),
             ingredient_id: ingredient_id.clone(),
-            movement_type: "purchase_in".to_string(),
-            delta_base_scaled: draft.quantity_base_scaled,
+            source_type: "purchase".to_string(),
+            qty_delta_base: draft.quantity_base_scaled,
             source_id: purchase_id.clone(),
         });
         self.price_histories.push(PriceHistoryRecord {
@@ -261,6 +277,7 @@ impl PurchaseApprovalSink for InMemoryImportStore {
             profile_id: draft.profile_id.clone(),
             source_channel: "ocr".to_string(),
             action: "confirm_ocr_purchase".to_string(),
+            entity_type: "purchase".to_string(),
             entity_id: purchase_id,
             plan_version: draft.version,
             outcome: "success".to_string(),
@@ -386,21 +403,37 @@ impl CsvImportSink for InMemoryImportStore {
                         .filter(|c| !c.is_empty())
                         .cloned()
                         .unwrap_or_else(|| "Bahan".to_string());
+                    if !matches!(category.as_str(), "Bahan" | "Kemasan" | "Operasional") {
+                        return Err(OcrCsvError::new(
+                            ErrorCode::InvalidInput,
+                            format!(
+                                "Kategori \"{category}\" harus Bahan, Kemasan, atau Operasional."
+                            ),
+                        ));
+                    }
                     let unit =
                         parse_unit(row.values.get("Satuan").map(String::as_str).unwrap_or("g"))?;
                     let stock_raw = row.values.get("Stok").map(String::as_str).unwrap_or("0");
                     let stock_scaled = if stock_raw.is_empty() {
                         0
                     } else {
-                        parse_scaled_decimal(stock_raw, QTY_SCALE)? * unit.factor_to_base()
+                        parse_scaled_decimal(stock_raw, QTY_SCALE)?
+                            .checked_mul(unit.factor_to_base())
+                            .ok_or_else(|| {
+                                OcrCsvError::new(
+                                    ErrorCode::InvalidInput,
+                                    "Stok bahan melebihi batas perhitungan satuan dasar.",
+                                )
+                            })?
                     };
-                    let base_price = parse_scaled_decimal(
+                    let raw_price = parse_scaled_decimal(
                         row.values
                             .get("Harga dasar")
                             .map(String::as_str)
                             .unwrap_or("0"),
                         PRICE_SCALE,
                     )?;
+                    let base_price = divide_scaled_price(raw_price, unit.factor_to_base())?;
                     let id = format!("ing_csv_{}", self.imported_materials.len() + 1);
                     let ing = IngredientSnapshot {
                         id: id.clone(),
@@ -421,8 +454,8 @@ impl CsvImportSink for InMemoryImportStore {
                             id: format!("sm_{}", self.stock_movements.len() + 1),
                             profile_id: preview.profile_id.clone(),
                             ingredient_id: id,
-                            movement_type: "opening_stock".to_string(),
-                            delta_base_scaled: stock_scaled,
+                            source_type: "opening_stock".to_string(),
+                            qty_delta_base: stock_scaled,
                             source_id: preview.batch_id.clone(),
                         });
                     }
@@ -548,6 +581,7 @@ impl CsvImportSink for InMemoryImportStore {
             profile_id: preview.profile_id.clone(),
             source_channel: "csv".to_string(),
             action: format!("confirm_csv_import:{}", preview.dataset.as_str()),
+            entity_type: "import_batch".to_string(),
             entity_id: preview.batch_id.clone(),
             plan_version: preview.version,
             outcome: "success".to_string(),

@@ -122,6 +122,13 @@ impl ProfileContext {
         self.ingredients.iter().find(|i| i.id == id)
     }
 
+    pub fn find_ingredient_by_name(&self, name: &str) -> Option<&IngredientSnapshot> {
+        let needle = normalize_key(name);
+        self.ingredients
+            .iter()
+            .find(|i| normalize_key(&i.name) == needle || i.id == name.trim())
+    }
+
     pub fn find_supplier(&self, id: &str) -> Option<&PartnerSnapshot> {
         self.partners
             .iter()

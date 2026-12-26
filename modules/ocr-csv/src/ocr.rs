@@ -1,8 +1,9 @@
 use crate::error::{ErrorCode, OcrCsvError, has_unsafe_chars, validate_iso_date};
 use crate::models::{CandidateMatch, DraftStatus, ProfileContext, normalize_key};
 use crate::units::{
-    BaseUnit, QTY_SCALE, Unit, convert_to_base_scaled, format_rupiah, parse_rupiah_int,
-    parse_scaled_decimal, parse_unit, scaled_price_to_per_kilo, unit_price_per_base_scaled,
+    BaseUnit, PRICE_SCALE, QTY_SCALE, Unit, convert_to_base_scaled, format_rupiah,
+    parse_rupiah_int, parse_scaled_decimal, parse_unit, scaled_price_to_per_kilo,
+    unit_price_per_base_scaled,
 };
 use serde::{Deserialize, Serialize};
 
@@ -124,17 +125,14 @@ impl ReceiptExtractor for SyntheticSvgReceiptExtractor {
                 quantity_raw = Some(qty);
                 unit_raw = Some(unit);
                 unit_price_rp = Some(price);
+                line_total_rp = lines
+                    .get(idx + 1)
+                    .and_then(|next| parse_rupiah_int(next).ok());
                 if idx > 0 {
                     let prev = &lines[idx - 1];
                     if !prev.contains(':') {
                         item_name = Some(prev.clone());
                     }
-                }
-                if line_total_rp.is_none()
-                    && let Some(next) = lines.get(idx + 1)
-                    && let Ok(val) = parse_rupiah_int(next)
-                {
-                    line_total_rp = Some(val);
                 }
                 continue;
             }
@@ -201,6 +199,24 @@ fn build_draft_from_extraction(
             ));
         }
     }
+    for field in [
+        extraction.receipt_number.as_deref(),
+        extraction.receipt_date.as_deref(),
+        extraction.supplier_name.as_deref(),
+        extraction.item_name.as_deref(),
+        extraction.quantity_raw.as_deref(),
+        extraction.unit_raw.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if has_unsafe_chars(field) {
+            return Err(OcrCsvError::new(
+                ErrorCode::InvalidInput,
+                "Data hasil baca bon mengandung karakter kontrol atau BiDi tidak diizinkan.",
+            ));
+        }
+    }
 
     let (supplier_id, supplier_name) = match extraction.supplier_name.as_deref() {
         Some(name) => {
@@ -237,14 +253,14 @@ fn build_draft_from_extraction(
     };
 
     let (ingredient_id, ingredient_name, base_unit) = match extraction.item_name.as_deref() {
-        Some(item) => {
+        Some(item) if !normalize_key(item).is_empty() => {
             let needle = normalize_key(item);
             let exact: Vec<_> = ctx
                 .ingredients
                 .iter()
                 .filter(|i| normalize_key(&i.name) == needle)
                 .collect();
-            let partial: Vec<_> = if exact.is_empty() {
+            let matched_pool: Vec<_> = if exact.is_empty() {
                 ctx.ingredients
                     .iter()
                     .filter(|i| {
@@ -255,18 +271,18 @@ fn build_draft_from_extraction(
             } else {
                 exact
             };
-            if partial.len() == 1 {
+            if matched_pool.len() == 1 {
                 (
-                    Some(partial[0].id.clone()),
-                    Some(partial[0].name.clone()),
-                    partial[0].base_unit,
+                    Some(matched_pool[0].id.clone()),
+                    Some(matched_pool[0].name.clone()),
+                    matched_pool[0].base_unit,
                 )
             } else {
                 uncertain_fields.push("ingredient_id".to_string());
-                let pool: Vec<_> = if partial.is_empty() {
+                let pool: Vec<_> = if matched_pool.is_empty() {
                     ctx.ingredients.iter().collect()
                 } else {
-                    partial
+                    matched_pool
                 };
                 for ing in pool.into_iter().take(8) {
                     candidates.push(CandidateMatch {
@@ -278,7 +294,7 @@ fn build_draft_from_extraction(
                 (None, Some(item.to_string()), BaseUnit::G)
             }
         }
-        None => {
+        _ => {
             uncertain_fields.push("ingredient_id".to_string());
             (None, None, BaseUnit::G)
         }
@@ -322,8 +338,18 @@ fn build_draft_from_extraction(
 
     let computed_line_total = match (extraction.unit_price_rp, quantity_scaled > 0) {
         (Some(price), true) if price > 0 => {
-            ((price as i128) * (quantity_scaled as i128) + (QTY_SCALE as i128) / 2)
-                / (QTY_SCALE as i128)
+            let num = (price as i128)
+                .checked_mul(quantity_scaled as i128)
+                .and_then(|v| v.checked_add((QTY_SCALE as i128) / 2))
+                .ok_or_else(|| {
+                    OcrCsvError::new(
+                        ErrorCode::InvalidInput,
+                        "Nominal perkalian kuantitas dan harga melebihi batas.",
+                    )
+                })?;
+            i64::try_from(num / (QTY_SCALE as i128)).map_err(|_| {
+                OcrCsvError::new(ErrorCode::InvalidInput, "Nominal item melebihi batas i64.")
+            })?
         }
         _ => 0,
     };
@@ -331,32 +357,47 @@ fn build_draft_from_extraction(
     let total_price_rp = extraction
         .line_total_rp
         .or(extraction.receipt_total_rp)
-        .unwrap_or(computed_line_total as i64);
+        .unwrap_or(computed_line_total);
 
     if total_price_rp <= 0 {
         uncertain_fields.push("total_price_rp".to_string());
     }
 
+    if let Some(line_total) = extraction.line_total_rp
+        && computed_line_total > 0
+        && line_total != computed_line_total
+    {
+        if !uncertain_fields.contains(&"total_price_rp".to_string()) {
+            uncertain_fields.push("total_price_rp".to_string());
+        }
+        warnings.push(format!(
+            "Total baris ({}) tidak cocok dengan jumlah x harga satuan ({}).",
+            format_rupiah(line_total),
+            format_rupiah(computed_line_total)
+        ));
+    }
+
     let total_discrepancy_rp = if let Some(receipt_total) = extraction.receipt_total_rp {
-        let line_ref = extraction
-            .line_total_rp
-            .unwrap_or(computed_line_total as i64);
+        let line_ref = extraction.line_total_rp.unwrap_or(computed_line_total);
         line_ref - receipt_total
     } else {
         0
     };
     if total_discrepancy_rp != 0 {
-        uncertain_fields.push("total_price_rp".to_string());
+        if !uncertain_fields.contains(&"total_price_rp".to_string()) {
+            uncertain_fields.push("total_price_rp".to_string());
+        }
         warnings.push(format!(
             "Selisih nominal item terhadap total bon sebesar {}. Koreksi sebelum menyimpan.",
             format_rupiah(total_discrepancy_rp.abs())
         ));
     }
 
-    if let Some(date) = extraction.receipt_date.as_deref()
-        && validate_iso_date(date).is_err()
-    {
-        uncertain_fields.push("receipt_date".to_string());
+    match extraction.receipt_date.as_deref() {
+        Some(date) if validate_iso_date(date).is_ok() => {}
+        _ => {
+            uncertain_fields.push("receipt_date".to_string());
+        }
     }
 
     let (unit_price_per_base_scaled, unit_price_per_kg_rp, impact) = compute_pricing_and_impact(
@@ -443,11 +484,23 @@ fn compute_pricing_and_impact(
                 format_rupiah(scaled_price_to_per_kilo(unit_price_scaled)),
                 format_rupiah(scaled_price_to_per_kilo(ing.base_unit_price_scaled))
             ),
-            BaseUnit::Pcs => format!(
-                "Harga beli baru {}/pcs berbeda dari harga dasar HPP aktif {}/pcs.",
-                format_rupiah(unit_price_scaled / 10_000),
-                format_rupiah(ing.base_unit_price_scaled / 10_000)
-            ),
+            BaseUnit::Pcs => {
+                let new_rounded = (unit_price_scaled + PRICE_SCALE / 2) / PRICE_SCALE;
+                let active_rounded = (ing.base_unit_price_scaled + PRICE_SCALE / 2) / PRICE_SCALE;
+                if new_rounded != active_rounded {
+                    format!(
+                        "Harga beli baru {}/pcs berbeda dari harga dasar HPP aktif {}/pcs.",
+                        format_rupiah(new_rounded),
+                        format_rupiah(active_rounded)
+                    )
+                } else {
+                    format!(
+                        "Harga beli baru Rp{:.2}/pcs berbeda dari harga dasar HPP aktif Rp{:.2}/pcs.",
+                        (unit_price_scaled as f64) / (PRICE_SCALE as f64),
+                        (ing.base_unit_price_scaled as f64) / (PRICE_SCALE as f64)
+                    )
+                }
+            }
         };
         warnings.push(label);
     }
@@ -494,6 +547,8 @@ pub fn revise_ocr_draft(
         ));
     }
 
+    let unit_patched = patch.unit.is_some();
+    let total_patched = patch.total_price_rp.is_some();
     let mut next = draft.clone();
     if let Some(date) = patch.receipt_date {
         validate_iso_date(&date)?;
@@ -566,6 +621,7 @@ pub fn revise_ocr_draft(
         .receipt_total_rp
         .map(|rt| next.total_price_rp - rt)
         .unwrap_or(0);
+    let prior_uncertain = draft.uncertain_fields.clone();
     next.warnings.clear();
     next.uncertain_fields.clear();
     next.candidates.clear();
@@ -576,11 +632,28 @@ pub fn revise_ocr_draft(
     if next.ingredient_id.is_none() {
         next.uncertain_fields.push("ingredient_id".to_string());
     }
+    if !unit_patched && prior_uncertain.contains(&"unit".to_string()) {
+        next.uncertain_fields.push("unit".to_string());
+    }
     if next.quantity_base_scaled <= 0 {
         next.uncertain_fields.push("quantity".to_string());
     }
-    if next.total_price_rp <= 0 {
+    if next.total_price_rp <= 0
+        || (!total_patched && prior_uncertain.contains(&"total_price_rp".to_string()))
+    {
         next.uncertain_fields.push("total_price_rp".to_string());
+    }
+    if !total_patched && next.total_discrepancy_rp != 0 {
+        next.warnings.push(format!(
+            "Selisih nominal item terhadap total bon sebesar {}. Koreksi sebelum menyimpan.",
+            format_rupiah(next.total_discrepancy_rp.abs())
+        ));
+    }
+    match next.receipt_date.as_deref() {
+        Some(date) if validate_iso_date(date).is_ok() => {}
+        _ => {
+            next.uncertain_fields.push("receipt_date".to_string());
+        }
     }
 
     let (price_scaled, per_kilo, impact) = compute_pricing_and_impact(
@@ -644,6 +717,12 @@ pub fn confirm_ocr_purchase(
         ));
     }
     if let Some(previous) = sink.find_idempotent_purchase(session_profile_id, key) {
+        if previous.id != draft.id || previous.version != expected_version {
+            return Err(OcrCsvError::new(
+                ErrorCode::DuplicateRequest,
+                "Idempotency-Key sudah dipakai untuk draft atau versi lain.",
+            ));
+        }
         return Ok(ConfirmOcrResult {
             replayed: true,
             draft: previous,

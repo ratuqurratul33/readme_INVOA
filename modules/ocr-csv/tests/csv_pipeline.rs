@@ -656,3 +656,163 @@ fn rejects_cross_profile_stale_version_and_insufficient_cash_on_csv_confirm() {
     );
     assert_eq!(poor_store.cash_balance_rp("cash_kas_utama"), Some(10_000));
 }
+
+#[test]
+fn enforces_review_regressions_category_invoice_math_decimal_price_and_empty_batch_confirm() {
+    let mut store = InMemoryImportStore::new(mochi_hipud_context());
+
+    // All-error CSV cannot be confirmed and must not lock its fingerprint.
+    let bad_csv = "Pelanggan,Telepon\n,081200000099\n";
+    let bad_preview = preview_csv_import(
+        "b_all_err",
+        "bad.csv",
+        bad_csv,
+        CsvDataset::Customer,
+        &store.context,
+        CsvPreviewOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(bad_preview.summary.valid, 0);
+    assert_eq!(
+        confirm_csv_import(
+            &mut store,
+            &bad_preview,
+            "profile_mochi_hipud_demo",
+            1,
+            "k_empty"
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::InvalidInput
+    );
+    assert!(store.context.existing_batch_fingerprints.is_empty());
+
+    // Material: reject invalid category; convert 0.500 kg and Rp17.500/kg to base unit (500 g, Rp17,5/g).
+    let mat_csv = "Bahan,Kategori,Satuan,Stok,Harga dasar,Tanggal\n\
+                   Gula Halus,Lainnya,g,100,20,2026-12-20\n\
+                   Coklat Bubuk,Bahan,kg,0.500,17500,2026-12-20\n";
+    let mat_preview = preview_csv_import(
+        "b_mat_reg",
+        "mat_reg.csv",
+        mat_csv,
+        CsvDataset::Material,
+        &store.context,
+        CsvPreviewOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        (mat_preview.summary.valid, mat_preview.summary.error),
+        (1, 1)
+    );
+    assert_eq!(
+        mat_preview.impact.stock_additions[0].delta_base_scaled,
+        500 * QTY_SCALE
+    );
+    confirm_csv_import(
+        &mut store,
+        &mat_preview,
+        "profile_mochi_hipud_demo",
+        1,
+        "k_mat_reg",
+    )
+    .unwrap();
+    assert_eq!(
+        store.imported_materials[0].stock_base_scaled,
+        500 * QTY_SCALE
+    );
+    assert_eq!(store.imported_materials[0].base_unit_price_scaled, 175_000);
+    assert_eq!(store.stock_movements[0].source_type, "opening_stock");
+
+    // Invoice: reject Jumlah * Harga != Total and count multi-item Lunas invoice once.
+    let inv_csv = "Nomor,Pelanggan,Tanggal,Item,Jumlah,Harga,Total,Status\n\
+                   INV-MATH-BAD,Bu Sari,2026-12-10,Mochi Original Box,2,20000,99000,Lunas\n\
+                   INV-M-1,Bu Sari,2026-12-10,Mochi Original Box,2,20000,40000,Lunas\n\
+                   INV-M-1,Bu Sari,2026-12-10,Mochi Coklat Box,1,22000,22000,Lunas\n";
+    let inv_preview = preview_csv_import(
+        "b_inv_reg",
+        "inv_reg.csv",
+        inv_csv,
+        CsvDataset::Invoice,
+        &store.context,
+        CsvPreviewOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        (inv_preview.summary.valid, inv_preview.summary.error),
+        (2, 1)
+    );
+    assert_eq!(inv_preview.impact.historical_paid_invoice_count, 1);
+
+    // Expense dedup matches formatted "Rp15.000" against previously committed 15000.
+    let exp1 = preview_csv_import(
+        "b_exp_1",
+        "e1.csv",
+        "Biaya,Tanggal,Total,Kas\nParkir,2026-12-16,15000,Kas Utama\n",
+        CsvDataset::Expense,
+        &store.context,
+        CsvPreviewOptions::default(),
+    )
+    .unwrap();
+    confirm_csv_import(&mut store, &exp1, "profile_mochi_hipud_demo", 1, "k_e1").unwrap();
+    let exp2 = preview_csv_import(
+        "b_exp_2",
+        "e2.csv",
+        "Biaya,Tanggal,Total,Kas\nParkir,2026-12-16,Rp15.000,Kas Utama\n",
+        CsvDataset::Expense,
+        &store.context,
+        CsvPreviewOptions::default(),
+    )
+    .unwrap();
+    assert_eq!((exp2.summary.valid, exp2.summary.duplicate), (0, 1));
+
+    // AI mapper assigning duplicate columns falls back safely to LocalFallback.
+    let dup_ai = FakeAiMapper(Ok(HashMap::from([
+        ("Pelanggan".to_string(), 0usize),
+        ("Telepon".to_string(), 0usize),
+    ])));
+    let fb = preview_csv_import(
+        "b_ai_dup",
+        "ai_dup.csv",
+        "Pelanggan,Telepon\nMbak Dewi,081200000055\n",
+        CsvDataset::Customer,
+        &store.context,
+        CsvPreviewOptions {
+            ai_suggester: Some(&dup_ai),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(fb.mapping_source, MappingSource::LocalFallback);
+    assert_eq!(fb.summary.valid, 1);
+
+    // Partial mapping patch keeps unmentioned columns; unknown edit field rejected.
+    let partial = revise_csv_preview(
+        &fb,
+        "profile_mochi_hipud_demo",
+        1,
+        CsvPreviewPatch {
+            mapping: Some(HashMap::from([("Telepon".to_string(), Some(1usize))])),
+            ..Default::default()
+        },
+        &store.context,
+    )
+    .unwrap();
+    assert_eq!(partial.mapping.get("Pelanggan"), Some(&Some(0)));
+    assert_eq!(partial.mapping_source, MappingSource::Manual);
+
+    let err_field = revise_csv_preview(
+        &partial,
+        "profile_mochi_hipud_demo",
+        2,
+        CsvPreviewPatch {
+            row_edits: HashMap::from([(
+                1usize,
+                HashMap::from([("KolomAsing".to_string(), "x".to_string())]),
+            )]),
+            ..Default::default()
+        },
+        &store.context,
+    )
+    .unwrap_err();
+    assert_eq!(err_field.code, ErrorCode::InvalidInput);
+}

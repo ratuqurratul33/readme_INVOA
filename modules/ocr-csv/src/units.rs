@@ -143,16 +143,9 @@ pub fn unit_price_per_base_scaled(total_rp: i64, qty_base_scaled: i64) -> Result
 }
 
 /// Parses an integer Rupiah amount such as `"175000"`, `"Rp175.000"`, or `"Rp 20.000,00"`.
-/// Rejects negative values, non-integer cents, and malformed strings.
+/// Rejects negative values, leading-zero thousand groups, non-integer cents, and malformed strings.
 pub fn parse_rupiah_int(raw: &str) -> Result<i64, OcrCsvError> {
-    let mut s = raw.trim();
-    if let Some(rest) = s
-        .strip_prefix("Rp")
-        .or_else(|| s.strip_prefix("rp"))
-        .or_else(|| s.strip_prefix("RP"))
-    {
-        s = rest.trim_start().trim_start_matches('.').trim_start();
-    }
+    let mut s = strip_rupiah_prefix(raw);
     if let Some(rest) = s.strip_suffix(",00") {
         s = rest;
     }
@@ -162,7 +155,7 @@ pub fn parse_rupiah_int(raw: &str) -> Result<i64, OcrCsvError> {
             format!("Nominal Rupiah '{raw}' tidak valid."),
         ));
     }
-    let digits = if s.chars().all(|c| c.is_ascii_digit()) {
+    let digits = if is_ascii_digits(s) {
         s.to_string()
     } else if is_dot_thousands(s) {
         s.replace('.', "")
@@ -183,14 +176,7 @@ pub fn parse_rupiah_int(raw: &str) -> Result<i64, OcrCsvError> {
 /// Parses a non-negative decimal number into fixed-point integer scaled by `scale`
 /// (must be a power of 10). Supports `"175000"`, `"Rp175.000"`, `"Rp 20.000,00"`, `"17.5"`, `"17,5"`.
 pub fn parse_scaled_decimal(raw: &str, scale: i64) -> Result<i64, OcrCsvError> {
-    let mut s = raw.trim();
-    if let Some(rest) = s
-        .strip_prefix("Rp")
-        .or_else(|| s.strip_prefix("rp"))
-        .or_else(|| s.strip_prefix("RP"))
-    {
-        s = rest.trim_start().trim_start_matches('.').trim_start();
-    }
+    let s = strip_rupiah_prefix(raw);
     if s.is_empty() || s.starts_with('-') || s.starts_with('+') {
         return Err(OcrCsvError::new(
             ErrorCode::InvalidInput,
@@ -207,8 +193,7 @@ pub fn parse_scaled_decimal(raw: &str, scale: i64) -> Result<i64, OcrCsvError> {
                 format!("Angka '{raw}' tidak valid."),
             )
         })?;
-        if !is_dot_thousands(whole) || frac.is_empty() || !frac.chars().all(|c| c.is_ascii_digit())
-        {
+        if !is_dot_thousands(whole) || !is_ascii_digits(frac) {
             return Err(OcrCsvError::new(
                 ErrorCode::InvalidInput,
                 format!("Angka '{raw}' tidak valid."),
@@ -216,11 +201,7 @@ pub fn parse_scaled_decimal(raw: &str, scale: i64) -> Result<i64, OcrCsvError> {
         }
         (whole.replace('.', ""), frac.to_string())
     } else if let Some((whole, frac)) = s.split_once(',') {
-        if whole.is_empty()
-            || !whole.chars().all(|c| c.is_ascii_digit())
-            || frac.is_empty()
-            || !frac.chars().all(|c| c.is_ascii_digit())
-        {
+        if !is_ascii_digits(whole) || !is_ascii_digits(frac) {
             return Err(OcrCsvError::new(
                 ErrorCode::InvalidInput,
                 format!("Angka '{raw}' tidak valid."),
@@ -230,18 +211,14 @@ pub fn parse_scaled_decimal(raw: &str, scale: i64) -> Result<i64, OcrCsvError> {
     } else if is_dot_thousands(s) {
         (s.replace('.', ""), String::new())
     } else if let Some((whole, frac)) = s.split_once('.') {
-        if whole.is_empty()
-            || !whole.chars().all(|c| c.is_ascii_digit())
-            || frac.is_empty()
-            || !frac.chars().all(|c| c.is_ascii_digit())
-        {
+        if !is_ascii_digits(whole) || !is_ascii_digits(frac) {
             return Err(OcrCsvError::new(
                 ErrorCode::InvalidInput,
                 format!("Angka '{raw}' tidak valid."),
             ));
         }
         (whole.to_string(), frac.to_string())
-    } else if s.chars().all(|c| c.is_ascii_digit()) {
+    } else if is_ascii_digits(s) {
         (s.to_string(), String::new())
     } else {
         return Err(OcrCsvError::new(
@@ -293,6 +270,23 @@ pub fn parse_scaled_decimal(raw: &str, scale: i64) -> Result<i64, OcrCsvError> {
     })
 }
 
+fn strip_rupiah_prefix(raw: &str) -> &str {
+    let s = raw.trim();
+    if let Some(rest) = s
+        .strip_prefix("Rp")
+        .or_else(|| s.strip_prefix("rp"))
+        .or_else(|| s.strip_prefix("RP"))
+    {
+        rest.trim_start().trim_start_matches('.').trim_start()
+    } else {
+        s
+    }
+}
+
+fn is_ascii_digits(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())
+}
+
 fn is_dot_thousands(s: &str) -> bool {
     let mut parts = s.split('.');
     let Some(first) = parts.next() else {
@@ -302,7 +296,9 @@ fn is_dot_thousands(s: &str) -> bool {
     if rest.is_empty() {
         return false;
     }
+    // Reject leading zero so decimals like "0.500" are never misread as 500.
     (1..=3).contains(&first.len())
+        && !first.starts_with('0')
         && first.chars().all(|c| c.is_ascii_digit())
         && rest
             .iter()
@@ -342,6 +338,38 @@ pub fn format_rupiah(amount: i64) -> String {
 
 /// Converts a scaled unit price (`Rp/g` or `Rp/ml` scaled by `PRICE_SCALE`) to integer `Rp/kg` or `Rp/l`.
 pub fn scaled_price_to_per_kilo(price_per_base_scaled: i64) -> i64 {
-    let num = (price_per_base_scaled as i128) * 1_000 + (PRICE_SCALE as i128) / 2;
-    (num / (PRICE_SCALE as i128)) as i64
+    let num = (price_per_base_scaled as i128) * 1_000;
+    let half = (PRICE_SCALE as i128) / 2;
+    let rounded = if num >= 0 {
+        (num + half) / (PRICE_SCALE as i128)
+    } else {
+        (num - half) / (PRICE_SCALE as i128)
+    };
+    i64::try_from(rounded).unwrap_or(if rounded < 0 { i64::MIN } else { i64::MAX })
+}
+
+/// Divides a `PRICE_SCALE` unit price by `factor` using round-half-away-from-zero.
+pub(crate) fn divide_scaled_price(price_scaled: i64, factor: i64) -> Result<i64, OcrCsvError> {
+    if factor <= 0 {
+        return Err(OcrCsvError::new(
+            ErrorCode::InvalidInput,
+            "Faktor konversi satuan harus lebih besar dari nol.",
+        ));
+    }
+    let den = factor as i128;
+    let num = price_scaled as i128;
+    let half = den / 2;
+    let rounded = if num >= 0 {
+        (num + half) / den
+    } else {
+        (num - half) / den
+    };
+    if rounded <= 0 {
+        return Err(OcrCsvError::new(
+            ErrorCode::InvalidInput,
+            "Harga per satuan dasar terlalu kecil setelah konversi.",
+        ));
+    }
+    i64::try_from(rounded)
+        .map_err(|_| OcrCsvError::new(ErrorCode::InvalidInput, "Harga satuan melebihi batas i64."))
 }
