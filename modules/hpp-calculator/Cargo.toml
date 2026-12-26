@@ -1,0 +1,21 @@
+[package]
+name = "invoa-hpp-calculator"
+version = "0.1.0"
+edition = "2024"
+description = "Deterministic unit normalization, HPP, food cost, gross margin, and simulation calculator for INVOA Agent"
+
+[lib]
+name = "invoa_hpp_calculator"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
