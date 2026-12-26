@@ -1,0 +1,19 @@
+{
+  "receipt_number": "TBJ-20261224-01",
+  "receipt_date": "2026-12-24",
+  "supplier_id": "partner_supp_jaya",
+  "supplier_name": "Toko Bahan Jaya",
+  "ingredient_id": "ing_gula",
+  "ingredient_name": "Gula Pasir",
+  "quantity": 10,
+  "unit": "kg",
+  "quantity_base": 10000,
+  "base_unit": "g",
+  "unit_price_per_kg_rp": 17500,
+  "unit_price_per_base_rp": 17.5,
+  "total_price_rp": 175000,
+  "cash_account_id": "cash_kas_utama",
+  "expected_warnings": [
+    "Harga beli baru Rp17.500/kg berbeda dari harga dasar HPP aktif Rp15.000/kg."
+  ]
+}

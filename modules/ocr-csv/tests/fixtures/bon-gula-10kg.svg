@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="520" viewBox="0 0 420 520">
+  <rect width="420" height="520" fill="#f5f2ea" />
+  <rect x="28" y="24" width="364" height="472" rx="6" fill="#ffffff" stroke="#d4cfc2" stroke-width="2" />
+  <g font-family="Courier New, monospace" fill="#1e1c18">
+    <text x="210" y="68" font-size="22" font-weight="700" text-anchor="middle">Toko Bahan Jaya</text>
+    <text x="210" y="92" font-size="13" text-anchor="middle">Jl. Contoh Sintetis No. 12, Bandung</text>
+    <text x="210" y="112" font-size="13" text-anchor="middle">Telp: 081200000010</text>
+    <line x1="52" y1="132" x2="368" y2="132" stroke="#8a8275" stroke-dasharray="5 5" />
+    <text x="52" y="160" font-size="13">No. Bon : TBJ-20261224-01</text>
+    <text x="52" y="182" font-size="13">Tanggal : 2026-12-24</text>
+    <text x="52" y="204" font-size="13">Pembeli : Mochi Hipud</text>
+    <line x1="52" y1="224" x2="368" y2="224" stroke="#8a8275" stroke-dasharray="5 5" />
+    <text x="52" y="256" font-size="15" font-weight="700">Gula Pasir</text>
+    <text x="52" y="282" font-size="14">10 kg x Rp17.500</text>
+    <text x="368" y="282" font-size="14" text-anchor="end">Rp175.000</text>
+    <line x1="52" y1="312" x2="368" y2="312" stroke="#8a8275" stroke-dasharray="5 5" />
+    <text x="52" y="348" font-size="17" font-weight="700">TOTAL</text>
+    <text x="368" y="348" font-size="17" font-weight="700" text-anchor="end">Rp175.000</text>
+    <text x="52" y="382" font-size="13">Tunai</text>
+    <text x="368" y="382" font-size="13" text-anchor="end">Rp175.000</text>
+    <text x="52" y="406" font-size="13">Kembali</text>
+    <text x="368" y="406" font-size="13" text-anchor="end">Rp0</text>
+    <line x1="52" y1="432" x2="368" y2="432" stroke="#8a8275" stroke-dasharray="5 5" />
+    <text x="210" y="462" font-size="12" text-anchor="middle" fill="#5c564b">CONTOH BON SINTETIS UNTUK UJI OCR INVOA</text>
+  </g>
+</svg>

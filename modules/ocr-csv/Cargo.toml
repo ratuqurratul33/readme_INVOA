@@ -1,0 +1,23 @@
+[package]
+name = "invoa-ocr-csv"
+version = "0.1.0"
+edition = "2024"
+description = "Deterministic OCR purchase receipt draft pipeline and 5-dataset CSV importer for INVOA Agent"
+
+[lib]
+name = "invoa_ocr_csv"
+path = "src/lib.rs"
+
+[dependencies]
+csv = "1"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
