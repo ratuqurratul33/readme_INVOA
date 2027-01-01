@@ -139,8 +139,11 @@ export function ApprovalPanel({
         <p>{state.message}</p>
         <div className="hitl-impact-grid">
           <div>
-            <small>Saldo kas terbaru</small>
-            <strong>{formatRupiah(state.draft.impact.cash_after_rp)}</strong>
+            {state.draft.action === "prepare_invoice_draft" ? (
+              <><small>Belum dibayar</small><strong>{formatRupiah(state.draft.amount_rp)}</strong></>
+            ) : (
+              <><small>Saldo kas terbaru</small><strong>{formatRupiah(state.draft.impact.cash_after_rp)}</strong></>
+            )}
           </div>
           {state.draft.impact.stock_after_base != null && (
             <div>
@@ -158,13 +161,16 @@ export function ApprovalPanel({
 
   const draft = state.draft;
   const busy = state.kind === "saving";
+  const invoice = draft.action === "prepare_invoice_draft";
   const cashDelta = draft.impact.cash_after_rp - draft.impact.cash_before_rp;
   const parsedAmount = Number(amountInput);
   const parsedQty = qtyInput ? Number(qtyInput) : undefined;
   const validEdit =
     Number.isSafeInteger(parsedAmount) &&
     parsedAmount > 0 &&
-    (parsedQty === undefined || (Number.isFinite(parsedQty) && parsedQty > 0));
+    (invoice
+      ? parsedQty !== undefined && Number.isInteger(parsedQty) && parsedQty >= 1 && parsedQty <= 10000
+      : parsedQty === undefined || (Number.isFinite(parsedQty) && parsedQty > 0));
 
   return (
     <section
@@ -195,6 +201,9 @@ export function ApprovalPanel({
 
       <div className="hitl-impact-grid">
         <div>
+          {invoice ? (
+            <><small>Total tagihan</small><strong>{formatRupiah(draft.amount_rp)}</strong><small>Kas tetap sampai dibayar</small></>
+          ) : <>
           <small>Dampak Kas</small>
           <strong>
             {formatRupiah(draft.impact.cash_before_rp)} →{" "}
@@ -204,6 +213,7 @@ export function ApprovalPanel({
             {cashDelta >= 0 ? "+" : ""}
             {formatRupiah(cashDelta)}
           </small>
+          </>}
         </div>
 
         {draft.impact.stock_before_base != null && draft.impact.stock_after_base != null && (
@@ -252,15 +262,16 @@ export function ApprovalPanel({
               <span>Jumlah ({draft.unit ?? "unit"})</span>
               <input
                 type="number"
-                min={0.01}
-                step="any"
-                inputMode="decimal"
+                min={invoice ? 1 : 0.01}
+                max={invoice ? 10000 : undefined}
+                step={invoice ? 1 : "any"}
+                inputMode={invoice ? "numeric" : "decimal"}
                 value={qtyInput}
                 onChange={(e) => setQtyInput(e.target.value)}
               />
             </label>
           )}
-          <label>
+          {invoice ? <small>Total dan stok dihitung ulang saat pratinjau dibuat.</small> : <label>
             <span>Nominal (Rp)</span>
             <input
               type="number"
@@ -270,7 +281,7 @@ export function ApprovalPanel({
               value={amountInput}
               onChange={(e) => setAmountInput(e.target.value)}
             />
-          </label>
+          </label>}
           <label>
             <span>Catatan revisi (opsional)</span>
             <input
@@ -294,7 +305,7 @@ export function ApprovalPanel({
               onClick={() =>
                 onRevise(draft, {
                   quantity: parsedQty,
-                  amount_rp: parsedAmount,
+                  amount_rp: invoice ? undefined : parsedAmount,
                   note: noteInput.trim() || undefined,
                 })
               }
@@ -318,7 +329,7 @@ export function ApprovalPanel({
               disabled={busy}
               onClick={() => onApprove(draft)}
             >
-              {busy ? "Menyimpan..." : "Simpan"}
+              {busy ? "Menyimpan..." : invoice ? "Terbitkan Invoice" : "Simpan"}
             </button>
             <button
               type="button"

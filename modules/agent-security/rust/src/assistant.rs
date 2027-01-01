@@ -24,6 +24,7 @@ use std::{
 };
 
 mod business;
+pub mod invoice;
 mod lookup;
 const ACTION: &str = "prepare_purchase_draft";
 const CREATE: &str = "agent_draft.create";
@@ -79,6 +80,10 @@ impl<M: Model> Assistant<M> {
         // releases the key, because the draft is stored in its own short transaction.
         if let Some(draft) = claim(&mut *pool.begin().await?, scope, &message).await? {
             return Ok(Reply::Draft { draft });
+        }
+        if let Some(reply) = invoice::respond(pool, scope, &message).await? {
+            saved.settle();
+            return Ok(reply);
         }
         if let Some(reply) = lookup::respond(pool, scope, prompt).await? {
             return Ok(reply);
@@ -440,6 +445,9 @@ pub async fn revise(
         Decision::Replay(outcome) => return Ok(outcome),
         Decision::Open(open) => open,
     };
+    if open.action == invoice::ACTION {
+        return invoice::revise(open, scope, patch).await;
+    }
     if open.action == business::EXPENSE {
         let mut plan = open.plan(
             DraftStatus::AwaitingApproval,

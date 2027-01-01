@@ -198,6 +198,14 @@ async fn maps_clerk_subject_to_the_server_profile() {
         .await
         .unwrap();
     assert_eq!(mapped, scope());
+    sqlx::query("UPDATE users SET is_demo=true WHERE clerk_user_id='user_clerkMochi'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        matches!(resolve_scope(&pool, &session("user_clerkMochi")).await,
+        Err(StoreError::Rejected(e)) if e.code == ErrorCode::ForbiddenProfile)
+    );
     // The seed's internal ID looks like a Clerk subject but must not match.
     for sub in [OWNER, "user_clerkEmpty", "user_unknown", "user_clerkmochi"] {
         let error = resolve_scope(&pool, &session(sub)).await;

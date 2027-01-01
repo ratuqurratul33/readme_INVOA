@@ -44,7 +44,7 @@ impl From<sqlx::Error> for StoreError {
 pub async fn resolve_scope(pool: &PgPool, session: &Session) -> Result<ProfileScope, StoreError> {
     let owned: Vec<(String, String)> = sqlx::query_as(
         "SELECT u.id, p.id FROM users u JOIN business_profiles p ON p.owner_user_id = u.id
-         WHERE u.clerk_user_id = $1 LIMIT 2",
+         WHERE u.clerk_user_id = $1 AND NOT u.is_demo LIMIT 2",
     )
     .bind(&session.sub)
     .fetch_all(pool)

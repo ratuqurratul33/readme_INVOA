@@ -203,7 +203,9 @@ async fn approve(
     .await
     .map_err(|error| failure(id, error))?;
     let data = outcome.data["result"].clone();
-    let message = if data.get("expense_id").is_some() {
+    let message = if data.get("invoice_id").is_some() {
+        "Invoice terbit dan belum dibayar"
+    } else if data.get("expense_id").is_some() {
         "Biaya operasional tersimpan"
     } else {
         "Pembelian tersimpan"
@@ -268,6 +270,9 @@ async fn save(
         Decision::Open(open) => open,
     };
     let invalid = || ApiError::new(ErrorCode::InvalidInput, "Draft ini tidak dapat disimpan.");
+    if open.action == assistant::invoice::ACTION {
+        return assistant::invoice::approve(open, scope).await;
+    }
     if open.action == "prepare_expense_draft" {
         let plan = open.plan(
             DraftStatus::Approved,
@@ -1094,5 +1099,141 @@ mod tests {
             "{stock}"
         );
         assert_eq!(ledger(&pool).await, UNTOUCHED);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn invoice_approval_is_scoped_reviewed_and_atomic() {
+        let pool = common::database().await;
+        let (model, seen) = provider(vec![]).await;
+        let app = app(Some(pool.clone()), Some(model));
+        let owner = token("user_clerkMochi");
+        let other = token("user_clerkOther");
+        let ask = async |key: &str, prompt: &str| {
+            let (status, reply) = send(
+                &app,
+                Some(&owner),
+                Some(key),
+                &json!({"prompt":prompt}).to_string(),
+            )
+            .await;
+            assert_eq!(status, 200, "{reply}");
+            reply["data"].clone()
+        };
+        let prompt = "Buat invoice untuk Bu Sari: 2 x Mochi Original Box diskon 2000 pajak 11%";
+        let count = async || {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM invoices WHERE source_channel='ai'")
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+        for text in [
+            "buat invoice",
+            "invoice Jaya: 2 x mochi",
+            "invoice Sari: -1 x mochi",
+            "invoice Sari: 2 x mochi dan 3 kopi",
+        ] {
+            assert_eq!(ask("unknown", text).await["kind"], "clarify");
+        }
+        sqlx::raw_sql(
+            "INSERT INTO partners(id, profile_id, role, name)
+            VALUES ('sari2','profile_mochi_hipud_demo','customer','Bu Sari Dewi');
+            INSERT INTO menu_items(id,profile_id,name,selling_price_rp)
+            VALUES ('mochi2','profile_mochi_hipud_demo','Mochi Stroberi',25000);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        for text in [
+            "invoice Sari: 2 x Mochi Original Box",
+            "invoice Bu Sari: 2 x mochi",
+        ] {
+            let options = ask("pick", text).await;
+            assert_eq!(options["kind"], "clarify");
+            assert_eq!(options["candidates"].as_array().unwrap().len(), 2);
+        }
+        let first = ask("cancel", prompt).await;
+        let draft = &first["draft"];
+        assert_eq!(draft["amount_rp"], 39960, "{first}");
+        let path = format!("/{}/cancel", draft["id"].as_str().unwrap());
+        assert_eq!(
+            send_to(&app, &path, Some(&owner), Some("cancel-i"), V1)
+                .await
+                .0,
+            200
+        );
+        let next = ask("issue", prompt).await;
+        assert_eq!(ask("issue", prompt).await, next);
+        let id = next["draft"]["id"].as_str().unwrap();
+        let revise = format!("/{id}/revise");
+        let approve = format!("/{id}/approve");
+        let patch = r#"{"expected_version":1,"patch":{"quantity":3}}"#;
+        assert_eq!(
+            send_to(&app, &revise, Some(&other), Some("r"), patch)
+                .await
+                .0,
+            403
+        );
+        let forged = r#"{"expected_version":1,"patch":{"amount_rp":1}}"#;
+        assert_eq!(
+            send_to(&app, &revise, Some(&owner), Some("bad"), forged)
+                .await
+                .0,
+            400
+        );
+        let (_, reply) = send_to(&app, &revise, Some(&owner), Some("r"), patch).await;
+        assert_eq!(reply["data"]["amount_rp"], 59940, "{reply}");
+        assert_eq!(
+            send_to(&app, &approve, Some(&owner), Some("old"), V1)
+                .await
+                .0,
+            409
+        );
+        let v2 = r#"{"expected_version":2}"#;
+        sqlx::query("UPDATE menu_items SET selling_price_rp=21000 WHERE id='menu_mochi_original'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let save = || send_to(&app, &approve, Some(&owner), Some("issue-v2"), v2);
+        assert_eq!(save().await.0, 409);
+        assert_eq!(count().await, 0);
+        assert_eq!(ledger(&pool).await, UNTOUCHED);
+        sqlx::query("UPDATE menu_items SET selling_price_rp=20000 WHERE id='menu_mochi_original'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE ingredients SET stock_base=1 WHERE id='ing_gula'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_ne!(save().await.0, 200);
+        assert_eq!(count().await, 0);
+        sqlx::query("UPDATE ingredients SET stock_base=5000 WHERE id='ing_gula'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (a, b) = tokio::join!(save(), save());
+        assert_eq!(a.0, 200, "{a:?}");
+        assert_eq!(a.1["data"], b.1["data"]);
+        assert_eq!(a.1["data"]["status"], "unpaid");
+        assert_eq!(
+            send_to(&app, &approve, Some(&other), Some("issue-v2"), v2)
+                .await
+                .0,
+            403
+        );
+        assert_eq!(count().await, 1);
+        let row: (String, i64, i64, i64, i64) = sqlx::query_as(
+            "SELECT i.status,i.total_rp,l.line_total_rp,
+            (SELECT stock_base::bigint FROM ingredients WHERE id='ing_gula'),
+            (SELECT stock_base::bigint FROM ingredients WHERE id='ing_tepung_ketan')
+            FROM invoices i JOIN invoice_lines l ON i.id=l.invoice_id WHERE i.source_channel='ai'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(row, ("unpaid".into(), 59940, 54000, 4700, 2550));
+        assert_eq!(ledger(&pool).await.0, UNTOUCHED.0);
+        assert!(seen.lock().unwrap().is_empty());
     }
 }

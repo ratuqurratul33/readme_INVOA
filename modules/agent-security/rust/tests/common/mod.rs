@@ -38,7 +38,7 @@ pub async fn database() -> PgPool {
             .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     }
     sqlx::raw_sql(
-        "UPDATE users SET clerk_user_id = 'user_clerkMochi' WHERE id = 'user_owner_mochi';
+        "UPDATE users SET is_demo = false, clerk_user_id = 'user_clerkMochi' WHERE id = 'user_owner_mochi';
          INSERT INTO users (id, email, display_name, clerk_user_id) VALUES
              ('u_other', 'other@example.test', 'Lain', 'user_clerkOther'),
              ('u_empty', 'empty@example.test', 'Kosong', 'user_clerkEmpty');

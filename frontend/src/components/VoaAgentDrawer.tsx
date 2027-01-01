@@ -16,6 +16,7 @@ import { readableReply } from "../integrations/agent-security/lib/tools";
 const livePrompts = (menu: string, cash: string) => [
   menu === "Mochi Original Box" ? "Simulasi HPP Mochi Original Box jika Gula Pasir Rp17.500/kg" : "Hitung HPP " + menu,
   "Catat biaya listrik 50rb dari " + cash,
+  "Buat invoice",
   "Cek stok gula pasir",
   "Beli gula pasir 10 kg Rp175.000 dari " + cash,
 ];
@@ -35,6 +36,7 @@ export function VoaAgentDrawer() {
     remote, voaOpen,
     setVoaOpen,
     cashAccounts,
+    partners,
     ingredients,
     menus,
     recordExpense,
@@ -51,6 +53,7 @@ export function VoaAgentDrawer() {
     },
   ]);
 
+  const manualRoute = useRef("/app/expenses");
   const draftRef = useRef<DraftPlan | null>(null);
   const storeRef = useRef({ cashAccounts, ingredients, menus, recordExpense });
   storeRef.current = { cashAccounts, ingredients, menus, recordExpense };
@@ -291,6 +294,10 @@ export function VoaAgentDrawer() {
       { role: "user", text: redacted },
     ]);
     setPrompt("");
+    manualRoute.current = /\binvoice\b/i.test(redacted) ? "/app/invoices"
+      : /\b(hpp|menu|resep)\b/i.test(redacted) ? "/app/menus"
+      : /\bstok\b/i.test(redacted) ? "/app/stock"
+      : /\b(pelanggan|pemasok)\b/i.test(redacted) ? "/app/partners" : "/app/expenses";
     await panel.start(redacted);
   }
 
@@ -372,10 +379,41 @@ export function VoaAgentDrawer() {
               onRetry={panel.onRetry}
               onOpenManualForm={panelState.kind==="error" && panelState.error.code==="INTERNAL_ERROR" ? undefined : () => {
                 setVoaOpen(false);
-                navigate("/app/expenses");
+                navigate(manualRoute.current);
               }}
             />}
           </div>
+
+          {api && panelState.kind === "clarifying" && !panelState.candidates.length &&
+            manualRoute.current === "/app/invoices" && (
+            <form className="invoa-card-alt grid gap-3 p-3 text-sm" onSubmit={(event) => {
+              event.preventDefault();
+              const fields = new FormData(event.currentTarget);
+              setPrompt(`Buat invoice untuk ${fields.get("customer")}: ${fields.get("qty")} x ${fields.get("menu")}`);
+            }}>
+              <label>Pelanggan
+                <select required name="customer" className="invoa-input w-full" defaultValue="">
+                  <option value="">Pilih pelanggan</option>
+                  {partners.filter(p => p.active && p.role !== "supplier").map(p =>
+                    <option key={p.id} value={p.name}>{p.name}</option>)}
+                </select>
+              </label>
+              <label>Menu
+                <select required name="menu" className="invoa-input w-full" defaultValue="">
+                  <option value="">Pilih menu</option>
+                  {menus.filter(m => m.active).map(m =>
+                    <option key={m.id} value={m.name}>{m.name}</option>)}
+                </select>
+              </label>
+              <label>Jumlah porsi
+                <input className="invoa-input w-full" required type="number" min={1} max={10000} step={1} name="qty" inputMode="numeric" />
+              </label>
+              <button className="invoa-btn invoa-btn-primary" type="submit">Isi pesan untuk diperiksa</button>
+              <button type="button" onClick={() => { setVoaOpen(false); navigate("/app/invoices"); }}>
+                Buka form invoice lengkap
+              </button>
+            </form>
+          )}
 
           {panelState.kind === "idle" && (
             <div className="space-y-2">

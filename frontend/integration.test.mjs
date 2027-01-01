@@ -430,3 +430,28 @@ test("VOA keeps HPP read-only and approves only the revised expense version", as
   assert.match(requests[3][0], /expense-1\/approve$/);
   assert.deepEqual(requests[3][1], {expected_version:2});
 });
+
+test("VOA sends invoice quantity only and refreshes after issue, never on preview", async () => {
+  const requests = [];
+  const draft = {
+    id: "i1", version: 1, action: "prepare_invoice_draft", status: "awaiting_approval",
+    title: "Invoice untuk Bu Sari", summary: "Belum dibayar", amount_rp: 40000,
+    quantity: 2, unit: "porsi", steps: [], payload: {},
+    impact: { cash_before_rp: 100000, cash_after_rp: 100000, requires_separate_hpp_approval: false },
+  };
+  const revised = { ...draft, version: 2, quantity: 3, amount_rp: 60000 };
+  const replies = [{kind:"draft",draft}, revised, {draft:{...revised,status:"approved"}, invoice_id:"id",status:"unpaid"}];
+  const changes = [];
+  const panel = createPanel(agent(client((url, init) => {
+    requests.push(JSON.parse(init.body));
+    return ok(replies.shift());
+  })), async (change) => { changes.push(change); });
+  await panel.start("Buat invoice untuk Bu Sari: 2 x Mochi");
+  await panel.onRevise(panel.read().draft, {quantity:3,amount_rp:undefined});
+  assert.equal(panel.read().draft.amount_rp, 60000);
+  assert.deepEqual(changes, []);
+  await panel.onApprove(panel.read().draft);
+  assert.match(panel.read().message, /Invoice terbit/);
+  assert.deepEqual(changes, ["invoice"]);
+  assert.deepEqual(requests.slice(1), [{expected_version:1,patch:{quantity:3}},{expected_version:2}]);
+});

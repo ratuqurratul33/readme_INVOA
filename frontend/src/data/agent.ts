@@ -87,7 +87,12 @@ export function agent(api: Backend) {
         { expected_version: d.version },
         (v) => {
           const result = z.object({ draft: z.unknown() }).parse(v);
-          return { draft: plan(result.draft), message: d.action === "prepare_expense_draft" ? "Biaya tersimpan. Saldo kas sudah diperbarui." : "Transaksi tersimpan." };
+          const message = d.action === "prepare_invoice_draft"
+            ? "Invoice terbit. Stok berkurang, kas belum berubah."
+            : d.action === "prepare_expense_draft"
+              ? "Biaya tersimpan. Saldo kas sudah diperbarui."
+              : "Transaksi tersimpan.";
+          return { draft: plan(result.draft), message };
         },
         d.id + ":v" + d.version,
       ),
