@@ -24,6 +24,7 @@ use std::{
 };
 
 mod business;
+mod lookup;
 const ACTION: &str = "prepare_purchase_draft";
 const CREATE: &str = "agent_draft.create";
 const DRAFT_MINUTES: i32 = 15;
@@ -79,6 +80,9 @@ impl<M: Model> Assistant<M> {
         if let Some(draft) = claim(&mut *pool.begin().await?, scope, &message).await? {
             return Ok(Reply::Draft { draft });
         }
+        if let Some(reply) = lookup::respond(pool, scope, prompt).await? {
+            return Ok(reply);
+        }
         let catalog = load_catalog(pool, scope).await?;
         if let Some(reply) = business::respond(&self.model, pool, scope, &catalog, &message).await?
         {
@@ -104,7 +108,7 @@ impl<M: Model> Assistant<M> {
         Ok(reply)
     }
 
-    /// Call after an approval, see [`Conversation::settle`].
+    /// Call after approval or cancellation, see [`Conversation::settle`].
     pub async fn settle(&self, scope: &ProfileScope) {
         let conversation = self
             .conversations

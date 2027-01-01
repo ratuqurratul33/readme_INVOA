@@ -303,3 +303,28 @@ fn plain_purchase_works_without_the_model() {
         }
     }
 }
+
+#[test]
+fn settled_references_do_not_block_new_amounts_after_the_window_moves() {
+    let mut chat = Chat::new();
+    let prompt = "beli gula 10 kg 175rb tunai";
+    chat.drafts(prompt, all(1, 1, 1));
+    chat.0.settle();
+    for _ in 0..9 {
+        chat.send("halo", json!({"content":"Halo"}));
+    }
+    chat.drafts(prompt, all(1, 1, 1));
+}
+
+#[test]
+fn examples_and_negations_cannot_become_purchase_drafts() {
+    for prompt in [
+        "contoh beli gula 10 kg 175rb tunai",
+        "jangan beli gula 10 kg 175rb tunai",
+    ] {
+        let mut chat = Chat::new();
+        chat.asks(prompt, all(1, 1, 1));
+        assert!(chat.0.without_model().is_none());
+        chat.asks("catat sekarang", all(1, 1, 1));
+    }
+}

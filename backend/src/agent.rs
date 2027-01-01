@@ -226,10 +226,14 @@ async fn cancel(
     let outcome = async {
         let scope = resolve_scope(pool, &session).await?;
         let request = request(&draft, body.expected_version, &headers, &request_id)?;
-        match begin(pool, &scope, Operation::Cancel, request).await? {
-            Decision::Replay(outcome) => Ok(outcome),
-            Decision::Open(open) => open.cancel().await,
+        let outcome = match begin(pool, &scope, Operation::Cancel, request).await? {
+            Decision::Replay(outcome) => outcome,
+            Decision::Open(open) => open.cancel().await?,
+        };
+        if !outcome.replayed {
+            state.agent.settle(&scope).await;
         }
+        Ok::<_, StoreError>(outcome)
     }
     .await
     .map_err(|error| failure(id, error))?;
@@ -822,6 +826,11 @@ mod tests {
             assert_eq!(*status, 200, "{reply}");
             assert_eq!(reply["data"], first.1["data"]);
         }
+        // A successful replay is reserved for the owner, even with the same key.
+        let foreign = self::token("user_clerkOther");
+        let (status, reply) = send_to(&app, &path, Some(&foreign), Some(&key), V1).await;
+        assert_eq!((status, code(&reply)), (403, "FORBIDDEN"));
+        assert!(reply.get("data").is_none_or(Value::is_null));
         let draft = &first.1["data"]["draft"];
         assert_eq!(draft["status"], "approved");
         assert_eq!(draft["id"], id);
@@ -976,22 +985,24 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
-    async fn late_correction_after_approval_asks_for_the_total_again() {
+    async fn late_correction_after_a_decision_asks_for_the_total_again() {
         let pool = common::database().await;
-        let (model, _) = provider(vec![
-            buy(json!({ "ingredient": "BAHAN_1", "quantity": "JUMLAH_1", "total": "NOMINAL_1" })),
-            buy(json!({ "ingredient": "BAHAN_1", "quantity": "JUMLAH_2", "total": "NOMINAL_1" })),
-        ])
-        .await;
-        let app = app(Some(pool.clone()), Some(model));
-        let token = token("user_clerkMochi");
-        let id = new_draft(&app, &token, "k1").await;
-        let path = format!("/{id}/approve");
-        let (status, _) = send_to(&app, &path, Some(&token), Some("a1"), V1).await;
-        assert_eq!(status, 200);
-        let late = r#"{"prompt":"eh salah, jadi 8 kg"}"#;
-        let (_, reply) = send(&app, Some(&token), Some("k2"), late).await;
-        assert_eq!(reply["data"]["kind"], "clarify", "{reply}");
+        for action in ["approve", "cancel"] {
+            let initial =
+                buy(json!({"ingredient":"BAHAN_1","quantity":"JUMLAH_1","total":"NOMINAL_1"}));
+            let corrected =
+                buy(json!({"ingredient":"BAHAN_1","quantity":"JUMLAH_2","total":"NOMINAL_1"}));
+            let (model, _) = provider(vec![initial, corrected]).await;
+            let app = app(Some(pool.clone()), Some(model));
+            let token = token("user_clerkMochi");
+            let id = new_draft(&app, &token, action).await;
+            let path = format!("/{id}/{action}");
+            let (status, _) = send_to(&app, &path, Some(&token), Some("a1"), V1).await;
+            assert_eq!(status, 200);
+            let late = r#"{"prompt":"eh salah, jadi 8 kg"}"#;
+            let (_, reply) = send(&app, Some(&token), Some(&format!("late-{action}")), late).await;
+            assert_eq!(reply["data"]["kind"], "clarify", "{reply}");
+        }
     }
 
     #[tokio::test]
@@ -1032,5 +1043,56 @@ mod tests {
         let (status, reply) = send(&app, Some(&owner), Some("k4"), BUY).await;
         assert_eq!((status, code(&reply)), (500, "INTERNAL_ERROR"));
         assert!(!reply.to_string().contains("agent_plans"));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn directory_queries_are_local_read_only_and_scoped() {
+        let pool = common::database().await;
+        let (model, seen) = provider(vec![]).await;
+        let app = app(Some(pool.clone()), Some(model));
+        let owner = token("user_clerkMochi");
+        let other = token("user_clerkOther");
+        let ask = async |user: &str, prompt: &str| {
+            let (status, reply) = send(
+                &app,
+                Some(user),
+                Some(&Uuid::new_v4().to_string()),
+                &json!({"prompt":prompt}).to_string(),
+            )
+            .await;
+            assert_eq!(status, 200, "{reply}");
+            reply["data"].clone()
+        };
+        let list = ask(&owner, "Daftar pelanggan").await;
+        assert_eq!(list["kind"], "clarify", "{list}");
+        assert_eq!(list["candidates"].as_array().unwrap().len(), 2);
+        assert!(!list.to_string().contains("0812"));
+        let choice = list["candidates"][0]["label"].as_str().unwrap();
+        let detail = ask(&owner, choice).await;
+        assert!(detail["answer"].as_str().unwrap().contains("Bu Sari"));
+        for (prompt, expected) in [
+            ("Cek pemasok Jaya", "Toko Bahan Jaya"),
+            ("Lihat menu mochi", "Mochi Original Box"),
+            ("Cek resep mochi", "Gula Pasir"),
+            ("Cari pelanggan Sari", "Bu Sari"),
+        ] {
+            let own = ask(&owner, prompt).await;
+            assert!(own["answer"].as_str().unwrap().contains(expected), "{own}");
+            let outside = ask(&other, prompt).await;
+            assert!(!outside.to_string().contains(expected));
+            assert!(outside["answer"].as_str().unwrap().contains("Tidak ada"));
+        }
+        sqlx::query("INSERT INTO partners(id,profile_id,role,name) VALUES ('duplicate','profile_mochi_hipud_demo','both','Bu Sari')").execute(&pool).await.unwrap();
+        let duplicate = ask(&owner, choice).await;
+        assert_eq!(duplicate["kind"], "clarify");
+        assert_eq!(duplicate["candidates"], json!([]));
+        assert!(seen.lock().unwrap().is_empty());
+        let stock = ask(&owner, "Cek stok gula pasir").await;
+        assert!(
+            stock["answer"].as_str().unwrap().contains("5.000"),
+            "{stock}"
+        );
+        assert_eq!(ledger(&pool).await, UNTOUCHED);
     }
 }
