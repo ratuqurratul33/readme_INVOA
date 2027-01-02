@@ -313,8 +313,8 @@ async fn save(
         let expense_id:String=sqlx::query_scalar("INSERT INTO expenses(id,profile_id,cash_account_id,title,amount_rp,expense_date,source_channel,notes,idempotency_key)
             VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5::text::date,'ai',$6,$7) RETURNING id")
             .bind(scope.profile_id()).bind(account).bind(&plan.title).bind(amount).bind(date).bind(plan.payload["note"].as_str()).bind(request.draft_id).fetch_one(&mut *db).await?;
-        sqlx::query("INSERT INTO cash_movements(id,profile_id,cash_account_id,direction,amount_rp,source_type,source_id,notes,occurred_at)
-            VALUES(gen_random_uuid()::text,$1,$2,'out',$3,'expense',$4,$5,($6::text::date + (now() AT TIME ZONE 'Asia/Jakarta')::time) AT TIME ZONE 'Asia/Jakarta')")
+        sqlx::query("INSERT INTO cash_movements(id,profile_id,cash_account_id,direction,amount_rp,source_type,source_id,source_channel,notes,occurred_at)
+            VALUES(gen_random_uuid()::text,$1,$2,'out',$3,'expense',$4,'ai',$5,($6::text::date + (now() AT TIME ZONE 'Asia/Jakarta')::time) AT TIME ZONE 'Asia/Jakarta')")
             .bind(scope.profile_id()).bind(account).bind(amount).bind(&expense_id).bind(&plan.title).bind(date).execute(db).await?;
         return open
             .approve(json!({"draft":plan,"expense_id":expense_id}))
@@ -749,7 +749,7 @@ mod tests {
         assert_eq!(a.1["data"]["draft"]["amount_rp"], 45000);
         let after = ledger(&pool).await;
         assert_eq!((after.0, after.1), (955000, 5000));
-        assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM expenses e JOIN cash_movements c ON c.source_id=e.id WHERE c.source_type='expense' AND c.amount_rp=e.amount_rp AND e.amount_rp=45000").fetch_one(&pool).await.unwrap(),1);
+        assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM expenses e JOIN cash_movements c ON c.source_id=e.id WHERE c.source_type='expense' AND c.source_channel='ai' AND e.source_channel='ai' AND c.amount_rp=e.amount_rp AND e.amount_rp=45000").fetch_one(&pool).await.unwrap(),1);
     }
 
     #[tokio::test]
