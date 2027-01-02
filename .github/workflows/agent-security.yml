@@ -83,3 +83,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
+      - name: Gateway fallback and request deadline (synthetic providers)
+        working-directory: modules/agent-security/gateway
+        run: |
+          npm ci --ignore-scripts
+          npm test

@@ -9,6 +9,8 @@ juga bisa mengakses layanan, sehingga batasi akses pengelola.
 
 ## Provider
 
+Worker membatasi seluruh permintaan hingga 16 detik, termasuk pemeriksaan kuota dan semua percobaan provider. Saat batas tercapai, Worker membatalkan permintaan aktif dan mengembalikan HTTP 504. Timeout bawaan backend 20 detik menyisakan 4 detik untuk komunikasi jaringan.
+
 Default `PROVIDER=pool` (rotasi langsung lintas provider gratis seperti `INVOA/worker`, tanpa bergantung pada laptop atau Quick Tunnel), `ENABLED=false` di `wrangler.toml`.
 - Saat `PROVIDER=pool`: bila `NINE_ROUTER_BASE`/`NINE_ROUTER_KEY` aktif (HTTPS valid & tunnel belum kedaluwarsa), Worker mencoba combo `frontier` lebih dulu lalu otomatis failover round-robin dengan cooldown ke secret gratis yang terpasang (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY`, `OLLAMA_API_KEY`, `OPENCODE_API_KEY`). **Tidak ada fallback otomatis ke OpenAI berbayar.**
 - Saat `PROVIDER=9router`: hanya memakai `NINE_ROUTER_BASE` (origin HTTPS tanpa garis miring akhir atau `/v1`) dan `NINE_ROUTER_KEY` (combo `frontier`).

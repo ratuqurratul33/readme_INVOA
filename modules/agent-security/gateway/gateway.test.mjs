@@ -136,3 +136,16 @@ test("pool mode returns 503 when no free or router secrets exist (never uses Ope
   const post=setup(t,{PROVIDER:"pool",OPENAI_API_KEY:"paid-never-used"},ok);
   assert.equal((await post()).status,503);
 });
+test("slow pool shares one 16s deadline across attempts", async t=>{
+  let calls=0;
+  const post=setup(t,{PROVIDER:"pool",GROQ_API_KEY:"test",GEMINI_API_KEY:"test"},async ()=>{
+    calls++;
+    await new Promise(resolve=>setTimeout(resolve, 5600));
+    return new Response("down",{status:503});
+  });
+  const start=Date.now();
+  const r=await post();
+  assert.equal(r.status,504);
+  assert.equal(calls,3);
+  assert.ok(Date.now()-start < 20000);
+});

@@ -185,7 +185,9 @@ function valid(body) {
   });
 }
 
-async function handle(req, env) {
+// Leave 4 seconds for transport under the backend's default 20s timeout.
+const REQUEST_MS = 16000;
+async function handle(req, env, deadline) {
   if (new URL(req.url).pathname !== "/v1/chat/completions") return reply(404);
   if (req.method !== "POST") return reply(405);
   if (!authenticated(req,env.GATEWAY_KEY)) return reply(401);
@@ -207,12 +209,15 @@ async function handle(req, env) {
     body = JSON.parse(new TextDecoder().decode(bytes.subarray(0,size)));
   } catch { return reply(400); }
   if (!valid(body)) return reply(400);
+  if (deadline.aborted) return reply(504);
   if (!await env.LIMITS.getByName("team").reserve(...limits)) return reply(429);
   let lastStatus = 502;
   for (const candidate of target) {
+    if (deadline.aborted) return reply(504);
     try {
       const response = await fetch(candidate.endpoint, {
-        method:"POST", redirect:"manual", signal:AbortSignal.timeout(candidate.timeoutMs ?? 16000),
+        method:"POST", redirect:"manual",
+        signal:AbortSignal.any([deadline, AbortSignal.timeout(candidate.timeoutMs ?? REQUEST_MS)]),
         headers:{"Authorization":"Bearer " + candidate.key,"Content-Type":"application/json"},
         body:JSON.stringify({
           ...candidate.options, messages:body.messages, tools:body.tools,
@@ -220,6 +225,7 @@ async function handle(req, env) {
         })
       });
       if (!response.ok) {
+        await response.body?.cancel();
         lastStatus = response.status === 429 ? 429 : 502;
         cooldown.set(candidate.id, Date.now() + (response.status === 429 ? 90000 : 30000));
         continue;
@@ -234,6 +240,7 @@ async function handle(req, env) {
       const {content, tool_calls} = message;
       return reply(200, {choices:[{message:{role:"assistant",content,tool_calls}}]});
     } catch {
+      if (deadline.aborted) return reply(504);
       lastStatus = 502;
       cooldown.set(candidate.id, Date.now() + 30000);
     }
@@ -243,7 +250,16 @@ async function handle(req, env) {
 
 export default {
   async fetch(request, env) {
-    try { return await handle(request,env); }
+    const controller = new AbortController();
+    let timer;
+    const timeout = new Promise(resolve => {
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve(reply(504));
+      }, REQUEST_MS);
+    });
+    try { return await Promise.race([handle(request,env,controller.signal), timeout]); }
     catch { return reply(502); }
+    finally { clearTimeout(timer); }
   }
 };
