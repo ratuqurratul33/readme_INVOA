@@ -11,55 +11,17 @@ use invoa_agent_security::{
     },
 };
 use serde_json::{Value, json};
-use sqlx::{PgPool, Row, postgres::PgPoolOptions, types::Json};
-use std::{env, fs};
+use sqlx::{PgPool, Row, types::Json};
+
+mod common;
 
 const PROFILE: &str = "profile_mochi_hipud_demo";
 const OWNER: &str = "user_owner_mochi";
 const DRAFT: &str = "draft_1";
 
-/// A migrated and seeded database with one open draft: 10 kg of sugar for Rp175.000.
+/// The seeded database with one open draft: 10 kg of sugar for Rp175.000.
 async fn database() -> PgPool {
-    let url = env::var("TEST_DB").expect("Set TEST_DB to a disposable PostgreSQL server");
-    let admin = PgPool::connect(&url).await.unwrap();
-    let name: String =
-        sqlx::query_scalar("SELECT 'agent_test_' || replace(gen_random_uuid()::text, '-', '')")
-            .fetch_one(&admin)
-            .await
-            .unwrap();
-    sqlx::query(&format!("CREATE DATABASE {name}"))
-        .execute(&admin)
-        .await
-        .unwrap();
-    let pool = PgPoolOptions::new()
-        .max_connections(12)
-        .connect(&format!("{}/{name}", url.rsplit_once('/').unwrap().0))
-        .await
-        .unwrap();
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data-hpp");
-    let mut files: Vec<_> = fs::read_dir(format!("{dir}/migrations"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .collect();
-    files.sort();
-    files.push(format!("{dir}/seed/0001_mochi_hipud_seed.sql").into());
-    for file in files {
-        sqlx::raw_sql(&fs::read_to_string(&file).unwrap())
-            .execute(&pool)
-            .await
-            .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-    }
-    sqlx::raw_sql(
-        "UPDATE users SET clerk_user_id = 'user_clerkMochi' WHERE id = 'user_owner_mochi';
-         INSERT INTO users (id, email, display_name, clerk_user_id) VALUES
-             ('u_other', 'other@example.test', 'Lain', 'user_clerkOther'),
-             ('u_empty', 'empty@example.test', 'Kosong', 'user_clerkEmpty');
-         INSERT INTO business_profiles (id, owner_user_id, name)
-             VALUES ('profile_other', 'u_other', 'Toko Lain');",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
+    let pool = common::database().await;
     sqlx::query(
         "INSERT INTO agent_plans (id, profile_id, action, summary, payload_json, impact_json,
              status, expires_at)
@@ -196,6 +158,7 @@ async fn revise(
                     payload: &json!({ "ingredient_id": "ing_gula", "qty_base": 8_000, "total_rp": 140_000 }),
                     impact: &impact(8_000, 140_000),
                     lifetime_minutes: 15,
+                    result: json!({}),
                 })
                 .await
         }
@@ -235,6 +198,14 @@ async fn maps_clerk_subject_to_the_server_profile() {
         .await
         .unwrap();
     assert_eq!(mapped, scope());
+    sqlx::query("UPDATE users SET is_demo=true WHERE clerk_user_id='user_clerkMochi'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        matches!(resolve_scope(&pool, &session("user_clerkMochi")).await,
+        Err(StoreError::Rejected(e)) if e.code == ErrorCode::ForbiddenProfile)
+    );
     // The seed's internal ID looks like a Clerk subject but must not match.
     for sub in [OWNER, "user_clerkEmpty", "user_unknown", "user_clerkmochi"] {
         let error = resolve_scope(&pool, &session(sub)).await;

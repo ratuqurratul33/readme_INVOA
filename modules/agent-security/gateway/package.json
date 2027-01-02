@@ -1,0 +1,7 @@
+{
+  "name": "invoa-team-gateway",
+  "private": true,
+  "type": "module",
+  "scripts": {"test":"node --test gateway.test.mjs","dev":"wrangler dev --ip 127.0.0.1"},
+  "devDependencies": {"miniflare":"5.20261217.1","wrangler":"4.177.0"}
+}

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-invoa-agent-security = { path = "../modules/agent-security/rust" }
+invoa-agent-security = { path = "../modules/agent-security/rust", features = ["llm", "postgres"] }
 axum = "0.8"
 dotenvy = "0.15"
 serde = { version = "1", features = ["derive"] }
@@ -17,5 +17,17 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+rand = "0.10"
+rsa = "0.10"
 tower = { version = "0.5", features = ["util"] }
 
+# Key generation in tests is impractically slow without optimization.
+[profile.dev.package.rsa]
+opt-level = 2
+
+[profile.dev.package.crypto-bigint]
+opt-level = 2
+
+[profile.dev.package.crypto-primes]
+opt-level = 2

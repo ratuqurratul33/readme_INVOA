@@ -11,6 +11,24 @@ import type {AgentDraftResponse} from "../integrations/agent-security/types";
 import { useApp } from "../data/demoStore";
 import { computeMenuHpp, formatRupiah, todayIso } from "../utils/format";
 
+import { readableReply } from "../integrations/agent-security/lib/tools";
+
+const livePrompts = (menu: string, cash: string, ingredient: string) => {
+  const prompts: string[] = [];
+  if (menu) {
+    prompts.push(
+      menu === "Mochi Original Box" && ingredient
+        ? `Simulasi HPP Mochi Original Box jika ${ingredient} Rp17.500/kg`
+        : `Hitung HPP ${menu}`,
+    );
+  }
+  if (cash) prompts.push(`Catat biaya listrik 50rb dari ${cash}`);
+  prompts.push("Buat invoice");
+  if (ingredient) prompts.push(`Cek stok ${ingredient}`);
+  if (ingredient && cash) prompts.push(`Beli ${ingredient} 10 kg Rp175.000 dari ${cash}`);
+  return prompts;
+};
+
 const QUICK_PROMPTS = [
   "Beli gula pasir 10 kg Rp175.000",
   "Catat biaya listrik dapur Rp85.000",
@@ -26,6 +44,7 @@ export function VoaAgentDrawer() {
     remote, voaOpen,
     setVoaOpen,
     cashAccounts,
+    partners,
     ingredients,
     menus,
     recordExpense,
@@ -42,6 +61,7 @@ export function VoaAgentDrawer() {
     },
   ]);
 
+  const manualRoute = useRef("/app/expenses");
   const draftRef = useRef<DraftPlan | null>(null);
   const storeRef = useRef({ cashAccounts, ingredients, menus, recordExpense });
   storeRef.current = { cashAccounts, ingredients, menus, recordExpense };
@@ -248,6 +268,14 @@ export function VoaAgentDrawer() {
   }, [panel]);
   const blocked=["loading","saving","awaiting_approval"].includes(panelState.kind);
 
+  const transcript = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = transcript.current;
+    if (!voaOpen || !el) return;
+    if (panelState.kind === "idle") el.scrollTop = 0;
+    else el.scrollTop = el.scrollHeight;
+  }, [voaOpen, panelState, chatHistory]);
+
   async function handleSend(text: string) {
     if(blocked)return;
     setGuardMessage("");
@@ -262,8 +290,22 @@ export function VoaAgentDrawer() {
       return;
     }
     const redacted = redactPii(sanitized.text);
-    setChatHistory((prev) => [...prev, { role: "user", text: redacted }]);
+    // Archive only the visible reply, never old approval controls or draft payloads.
+    const reply = panelState.kind === "answer" ? readableReply(panelState.answer)
+      : panelState.kind === "clarifying" ? panelState.question
+      : panelState.kind === "success" ? readableReply(panelState.draft.summary) + " · " + panelState.message
+      : panelState.kind === "cancelled" || panelState.kind === "expired" ? panelState.message
+      : "";
+    setChatHistory((prev) => [
+      ...prev.slice(-38),
+      ...(reply ? [{ role: "voa" as const, text: reply }] : []),
+      { role: "user", text: redacted },
+    ]);
     setPrompt("");
+    manualRoute.current = /\binvoice\b/i.test(redacted) ? "/app/invoices"
+      : /\b(hpp|menu|resep)\b/i.test(redacted) ? "/app/menus"
+      : /\bstok\b/i.test(redacted) ? "/app/stock"
+      : /\b(pelanggan|pemasok)\b/i.test(redacted) ? "/app/partners" : "/app/expenses";
     await panel.start(redacted);
   }
 
@@ -300,7 +342,7 @@ export function VoaAgentDrawer() {
           </button>
         </header>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-4">
+        <div ref={transcript} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           <div className="overflow-hidden rounded-2xl border border-skyGlow/25 bg-gradient-to-br from-cobalt/20 via-indigoDeep/60 to-navyCard p-3">
             <div className="flex items-center gap-3">
               <img
@@ -310,10 +352,10 @@ export function VoaAgentDrawer() {
               />
               <div className="min-w-0">
                 <p className="flex items-center gap-1 text-xs font-bold text-goldSpark">
-                  <Sparkles className="h-3.5 w-3.5" /> Mode Aman (Human-in-the-Loop)
+                  <Sparkles className="h-3.5 w-3.5" /> Anda yang menyetujui transaksi
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-200/90 leading-snug">
-                  Draft AI tidak akan mengubah kas/stok sebelum Anda klik <strong>Simpan</strong>.
+                  Simulasi HPP tidak mengubah harga. Kas dan stok hanya berubah setelah Anda memilih <strong>Simpan</strong>.
                 </p>
               </div>
             </div>
@@ -323,7 +365,7 @@ export function VoaAgentDrawer() {
             {chatHistory.map((m, idx) => (
               <div
                 key={idx}
-                className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                className={`break-words rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
                   m.role === "user"
                     ? "ml-8 bg-cobalt text-white"
                     : "mr-6 border border-[var(--invoa-border)] bg-[var(--invoa-surface)]"
@@ -336,7 +378,7 @@ export function VoaAgentDrawer() {
 
           {/* Real ApprovalPanel from PR #17 */}
           <div className="hitl-scope">
-            {panelState.kind==="answer"? <p role="status">{panelState.answer}</p> : <ApprovalPanel
+            {panelState.kind==="answer"? <p role="status" className="invoa-card-alt mr-4 whitespace-pre-wrap rounded-2xl p-3 text-sm leading-relaxed">{readableReply(panelState.answer)}</p> : <ApprovalPanel
               state={panelState}
               onApprove={panel.onApprove}
               onRevise={panel.onRevise}
@@ -345,10 +387,41 @@ export function VoaAgentDrawer() {
               onRetry={panel.onRetry}
               onOpenManualForm={panelState.kind==="error" && panelState.error.code==="INTERNAL_ERROR" ? undefined : () => {
                 setVoaOpen(false);
-                navigate("/app/expenses");
+                navigate(manualRoute.current);
               }}
             />}
           </div>
+
+          {api && panelState.kind === "clarifying" && !panelState.candidates.length &&
+            manualRoute.current === "/app/invoices" && (
+            <form className="invoa-card-alt grid gap-3 p-3 text-sm" onSubmit={(event) => {
+              event.preventDefault();
+              const fields = new FormData(event.currentTarget);
+              setPrompt(`Buat invoice untuk ${fields.get("customer")}: ${fields.get("qty")} x ${fields.get("menu")}`);
+            }}>
+              <label>Pelanggan
+                <select required name="customer" className="invoa-input w-full" defaultValue="">
+                  <option value="">Pilih pelanggan</option>
+                  {partners.filter(p => p.active && p.role !== "supplier").map(p =>
+                    <option key={p.id} value={p.name}>{p.name}</option>)}
+                </select>
+              </label>
+              <label>Menu
+                <select required name="menu" className="invoa-input w-full" defaultValue="">
+                  <option value="">Pilih menu</option>
+                  {menus.filter(m => m.active).map(m =>
+                    <option key={m.id} value={m.name}>{m.name}</option>)}
+                </select>
+              </label>
+              <label>Jumlah porsi
+                <input className="invoa-input w-full" required type="number" min={1} max={10000} step={1} name="qty" inputMode="numeric" />
+              </label>
+              <button className="invoa-btn invoa-btn-primary" type="submit">Isi pesan untuk diperiksa</button>
+              <button type="button" onClick={() => { setVoaOpen(false); navigate("/app/invoices"); }}>
+                Buka form invoice lengkap
+              </button>
+            </form>
+          )}
 
           {panelState.kind === "idle" && (
             <div className="space-y-2">
@@ -356,7 +429,14 @@ export function VoaAgentDrawer() {
                 Coba instruksi cepat
               </p>
               <div className="flex flex-col gap-1.5">
-                {QUICK_PROMPTS.map((q) => (
+                {(api
+                  ? livePrompts(
+                      menus.find((m) => m.active)?.name ?? "",
+                      cashAccounts.find((a) => a.active)?.name ?? "",
+                      ingredients.find((i) => i.active)?.name ?? "",
+                    )
+                  : QUICK_PROMPTS
+                ).map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -388,8 +468,9 @@ export function VoaAgentDrawer() {
               type="text"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Contoh: beli gula pasir 10 kg Rp175.000"
-              className="invoa-input flex-1"
+              aria-label="Pesan untuk VOA"
+              placeholder="Tanya stok, hitung HPP, atau catat biaya…"
+              className="invoa-input min-w-0 flex-1"
             />
             <button
               type="submit"

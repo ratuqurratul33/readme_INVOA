@@ -1,7 +1,13 @@
+pub mod agent;
+#[cfg(feature = "postgres")]
+pub mod assistant;
 pub mod auth;
 pub mod draft;
 pub mod error;
 pub mod guard;
+#[cfg(feature = "llm")]
+pub mod llm;
 #[cfg(feature = "postgres")]
 pub mod store;
 pub mod tools;
+pub mod utterance;

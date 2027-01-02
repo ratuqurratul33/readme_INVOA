@@ -402,6 +402,60 @@ test("a 503 from pending identity cannot discard a payment key after a lost resp
   assert.deepEqual(attempts, [attempts[0], attempts[0], attempts[0]]);
 });
 
+test("VOA keeps HPP read-only and approves only the revised expense version", async () => {
+  const requests = [];
+  let refreshed = 0;
+  const draft = {
+    id: "expense-1", version: 1, action: "prepare_expense_draft", status: "awaiting_approval",
+    title: "listrik", summary: "Biaya listrik", amount_rp: 50000, steps: [], payload: {},
+    impact: { cash_before_rp: 100000, cash_after_rp: 50000, requires_separate_hpp_approval: false },
+  };
+  const revised = { ...draft, version: 2, amount_rp: 45000, impact: { ...draft.impact, cash_after_rp: 55000 } };
+  const replies = [{kind:"answer", answer:"HPP Rp6300"}, {kind:"draft",draft}, revised,
+    {draft:{...revised,status:"approved"}, expense_id:"e1"}];
+  const panel = createPanel(agent(client((url, init) => {
+    requests.push([url, JSON.parse(init.body)]);
+    return ok(replies.shift());
+  })), async () => { refreshed++; });
+  await panel.start("HPP Mochi Original Box");
+  assert.equal(panel.read().answer, "HPP Rp6300");
+  await panel.start("Catat biaya listrik 50rb");
+  await panel.onRevise(panel.read().draft, {amount_rp:45000});
+  assert.equal(refreshed, 0);
+  assert.equal(panel.read().draft.amount_rp, 45000);
+  await panel.onApprove(panel.read().draft);
+  assert.equal(panel.read().kind, "success");
+  assert.match(panel.read().message, /Biaya tersimpan/);
+  assert.equal(refreshed, 1);
+  assert.match(requests[3][0], /expense-1\/approve$/);
+  assert.deepEqual(requests[3][1], {expected_version:2});
+});
+
+test("VOA sends invoice quantity only and refreshes after issue, never on preview", async () => {
+  const requests = [];
+  const draft = {
+    id: "i1", version: 1, action: "prepare_invoice_draft", status: "awaiting_approval",
+    title: "Invoice untuk Bu Sari", summary: "Belum dibayar", amount_rp: 40000,
+    quantity: 2, unit: "porsi", steps: [], payload: {},
+    impact: { cash_before_rp: 100000, cash_after_rp: 100000, requires_separate_hpp_approval: false },
+  };
+  const revised = { ...draft, version: 2, quantity: 3, amount_rp: 60000 };
+  const replies = [{kind:"draft",draft}, revised, {draft:{...revised,status:"approved"}, invoice_id:"id",status:"unpaid"}];
+  const changes = [];
+  const panel = createPanel(agent(client((url, init) => {
+    requests.push(JSON.parse(init.body));
+    return ok(replies.shift());
+  })), async (change) => { changes.push(change); });
+  await panel.start("Buat invoice untuk Bu Sari: 2 x Mochi");
+  await panel.onRevise(panel.read().draft, {quantity:3,amount_rp:undefined});
+  assert.equal(panel.read().draft.amount_rp, 60000);
+  assert.deepEqual(changes, []);
+  await panel.onApprove(panel.read().draft);
+  assert.match(panel.read().message, /Invoice terbit/);
+  assert.deepEqual(changes, ["invoice"]);
+  assert.deepEqual(requests.slice(1), [{expected_version:1,patch:{quantity:3}},{expected_version:2}]);
+});
+
 test("loadSnapshot accepts ewallet cash accounts, partner address, and cash movements with source_type and normalized source", async () => {
   const api = client((url) => {
     const u = new URL(url);

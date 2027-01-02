@@ -20,6 +20,7 @@ pub fn router(origins: Vec<HeaderValue>, state: AppState) -> Router {
                     .route_layer(middleware::from_fn(crate::middleware::require_key)),
             ),
         )
+        .merge(crate::agent::routes())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             crate::middleware::authenticate,
@@ -73,6 +74,8 @@ async fn trace_request(mut req: Request, next: Next) -> Response {
 mod tests {
     use super::*;
     use axum::body::{to_bytes, Body};
+    use invoa_agent_security::assistant::Assistant;
+    use std::sync::Arc;
     use tower::ServiceExt;
 
     #[tokio::test]
@@ -81,6 +84,7 @@ mod tests {
         let app = router(
             vec![origin.parse().unwrap()],
             AppState {
+                agent: Arc::new(Assistant::new(None)),
                 pool: None,
                 verifier: None,
             },
@@ -110,6 +114,7 @@ mod tests {
         let app = router(
             vec!["http://localhost:5173".parse().unwrap()],
             AppState {
+                agent: Arc::new(Assistant::new(None)),
                 pool: None,
                 verifier: None,
             },

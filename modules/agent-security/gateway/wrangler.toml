@@ -1,0 +1,19 @@
+name = "invoa-team-gateway"
+main = "gateway.mjs"
+compatibility_date = "2026-06-01"
+preview_urls = false
+
+[vars]
+PROVIDER = "pool"
+ENABLED = "false"
+OPENAI_MODEL = "gpt-5.4-mini"
+RPM = "10"
+DAILY = "100"
+
+[[durable_objects.bindings]]
+name = "LIMITS"
+class_name = "Budget"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Budget"]

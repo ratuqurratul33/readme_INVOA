@@ -5,7 +5,7 @@
 //! `approve`, `cancel` or `revise`. Dropping an [`OpenDraft`] rolls everything back.
 use crate::{
     auth::{ProfileScope, Session},
-    draft::{DraftImpact, DraftState, DraftStatus, ensure_open},
+    draft::{DraftImpact, DraftPlan, DraftState, DraftStatus, ToolStep, ensure_open},
     error::{ApiError, ErrorCode},
 };
 use serde_json::{Value, json};
@@ -44,7 +44,7 @@ impl From<sqlx::Error> for StoreError {
 pub async fn resolve_scope(pool: &PgPool, session: &Session) -> Result<ProfileScope, StoreError> {
     let owned: Vec<(String, String)> = sqlx::query_as(
         "SELECT u.id, p.id FROM users u JOIN business_profiles p ON p.owner_user_id = u.id
-         WHERE u.clerk_user_id = $1 LIMIT 2",
+         WHERE u.clerk_user_id = $1 AND NOT u.is_demo LIMIT 2",
     )
     .bind(&session.sub)
     .fetch_all(pool)
@@ -108,8 +108,10 @@ pub struct OpenDraft {
     id: String,
     version: u32,
     pub action: String,
+    pub summary: String,
     pub payload: Value,
     pub impact: DraftImpact,
+    pub steps: Vec<ToolStep>,
 }
 
 /// Replacement content for a revised draft, already validated and previewed by the server.
@@ -118,6 +120,19 @@ pub struct Revision<'a> {
     pub payload: &'a Value,
     pub impact: &'a DraftImpact,
     pub lifetime_minutes: i32,
+    /// Returned to the client and stored for replay.
+    pub result: Value,
+}
+
+pub(crate) fn valid_key(raw: &str) -> Result<&str, ApiError> {
+    let key = raw.trim();
+    if key.is_empty() || key.len() > 256 {
+        return Err(ApiError::new(
+            ErrorCode::InvalidInput,
+            "Idempotency-Key tidak valid.",
+        ));
+    }
+    Ok(key)
 }
 
 pub async fn begin(
@@ -126,10 +141,7 @@ pub async fn begin(
     operation: Operation<'_>,
     request: Request<'_>,
 ) -> Result<Decision, StoreError> {
-    let key = request.idempotency_key.trim();
-    if key.is_empty() || key.len() > 256 {
-        return Err(ApiError::new(ErrorCode::InvalidInput, "Idempotency-Key tidak valid.").into());
-    }
+    let key = valid_key(request.idempotency_key)?;
     let mut tx = pool.begin().await?;
 
     // Permission comes first, so a replay never leaks another profile's result.
@@ -165,7 +177,7 @@ pub async fn begin(
     // clock_timestamp() because now() is fixed before a possible wait on the row lock.
     // A draft without expires_at counts as expired.
     let row = sqlx::query(
-        "SELECT version, status, action, payload_json, impact_json,
+        "SELECT version, status, action, summary, payload_json, impact_json, steps_json,
                 COALESCE(expires_at <= clock_timestamp(), TRUE) AS expired
          FROM agent_plans WHERE id = $1 FOR UPDATE",
     )
@@ -197,6 +209,8 @@ pub async fn begin(
         id: request.draft_id.to_string(),
         version,
         action: row.try_get("action")?,
+        summary: row.try_get("summary")?,
+        steps: row.try_get::<Json<Vec<ToolStep>>, _>("steps_json")?.0,
         payload: row.try_get("payload_json")?,
         impact: row.try_get::<Json<DraftImpact>, _>("impact_json")?.0,
         tx,
@@ -207,6 +221,28 @@ impl OpenDraft {
     /// Lock balances, call `draft::ensure_balances` and write business rows here.
     pub fn connection(&mut self) -> &mut PgConnection {
         &mut self.tx
+    }
+
+    /// The stored purchase draft in the shape of the approval panel.
+    pub fn plan(&self, status: DraftStatus, title: String) -> DraftPlan {
+        DraftPlan {
+            id: self.id.clone(),
+            profile_id: self.scope.profile_id().into(),
+            version: self.version,
+            status,
+            action: self.action.clone(),
+            title,
+            summary: self.summary.clone(),
+            quantity: self.payload["quantity"].as_f64(),
+            unit: self.payload["unit"].as_str().map(Into::into),
+            amount_rp: self.payload["total_price_rp"]
+                .as_i64()
+                .or_else(|| self.payload["amount_rp"].as_i64())
+                .unwrap_or_default(),
+            impact: self.impact.clone(),
+            steps: self.steps.clone(),
+            payload: self.payload.clone(),
+        }
     }
 
     /// Call after the business rows are written on the same connection.
@@ -237,12 +273,8 @@ impl OpenDraft {
         .bind(revision.lifetime_minutes)
         .execute(&mut *self.tx)
         .await?;
-        let result = json!({
-            "summary": revision.summary,
-            "payload": revision.payload,
-            "impact": revision.impact,
-        });
-        self.finish("awaiting_approval", "success", result).await
+        self.finish("awaiting_approval", "success", revision.result)
+            .await
     }
 
     /// A caller cannot approve through a key that was claimed for another operation.
