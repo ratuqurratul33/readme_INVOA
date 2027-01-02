@@ -18,7 +18,8 @@ export class Budget extends DurableObject {
 
 // Only deployment settings select the provider. Never follow a client URL or redirect.
 const cooldown = new Map();
-let poolCursor = 0;
+let primaryCursor = 0;
+let secondaryCursor = 0;
 
 function poolCandidates(env) {
   const routes = [];
@@ -118,15 +119,23 @@ function poolCandidates(env) {
   const primaryList = interleave(groups);
   const secondaryList = interleave(secondary);
   const now = Date.now();
-  const rotate = (list) => {
+  const rotatePrimary = (list) => {
     if (!list.length) return [];
-    const start = poolCursor % list.length;
-    poolCursor = (poolCursor + 1) % list.length;
+    const start = primaryCursor % list.length;
+    primaryCursor = (primaryCursor + 1) % list.length;
     const rotated = [...list.slice(start), ...list.slice(0, start)];
     const ready = rotated.filter((c) => (cooldown.get(c.id) ?? 0) <= now);
     return ready.length ? ready : rotated;
   };
-  routes.push(...[...rotate(primaryList), ...rotate(secondaryList)].slice(0, 5));
+  const rotateSecondary = (list) => {
+    if (!list.length) return [];
+    const start = secondaryCursor % list.length;
+    secondaryCursor = (secondaryCursor + 1) % list.length;
+    const rotated = [...list.slice(start), ...list.slice(0, start)];
+    const ready = rotated.filter((c) => (cooldown.get(c.id) ?? 0) <= now);
+    return ready.length ? ready : rotated;
+  };
+  routes.push(...[...rotatePrimary(primaryList), ...rotateSecondary(secondaryList)].slice(0, 5));
   return routes;
 }
 

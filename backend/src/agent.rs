@@ -291,8 +291,30 @@ async fn save(
         {
             return Err(invalid().into());
         }
+        let impact = open.impact.clone();
         let db = open.connection();
-        // Compare-and-debit under the same transaction as the approval and audit.
+        // Lock and verify balance before debiting so STALE_DATA and INSUFFICIENT_BALANCE stay distinct.
+        let cash_rp: Option<i64> = sqlx::query_scalar(
+            "SELECT balance_rp FROM cash_accounts
+             WHERE profile_id=$1 AND id=$2 AND is_active FOR UPDATE",
+        )
+        .bind(scope.profile_id())
+        .bind(account)
+        .fetch_optional(&mut *db)
+        .await?;
+        let cash_rp = cash_rp.ok_or_else(|| {
+            ApiError::new(
+                ErrorCode::ConflictVersion,
+                "Tempat kas berubah atau sudah tidak aktif. Tinjau ulang biaya.",
+            )
+        })?;
+        ensure_balances(
+            &impact,
+            invoa_agent_security::draft::LiveBalances {
+                cash_rp,
+                stock_base: None,
+            },
+        )?;
         let changed = sqlx::query(
             "UPDATE cash_accounts SET balance_rp=balance_rp-$3, updated_at=now()
             WHERE profile_id=$1 AND id=$2 AND is_active AND balance_rp=$4 AND balance_rp >= $3",
@@ -300,7 +322,7 @@ async fn save(
         .bind(scope.profile_id())
         .bind(account)
         .bind(amount)
-        .bind(plan.impact.cash_before_rp)
+        .bind(impact.cash_before_rp)
         .execute(&mut *db)
         .await?;
         if changed.rows_affected() != 1 {

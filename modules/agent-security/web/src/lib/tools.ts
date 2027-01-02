@@ -75,3 +75,7 @@ export function calcFoodCostMetrics(hppPerPortionRp: number, sellingPriceRp: num
   );
   return { foodCostPct, grossMarginPct };
 }
+
+export function readableReply(text: string) {
+  return text.replace(/\bRp(\d{4,})(?![\d,.]\d)/g, (_, n) => formatRupiah(Number(n)));
+}

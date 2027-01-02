@@ -11,7 +11,16 @@ File contoh: `backend/.env.example`
 | `CLERK_ISSUER` | Ya | Backend | Issuer Clerk yang dipercaya untuk JWT RS256 |
 | `CLERK_JWT_KEY` | Ya | Backend | Public key/JWKS configuration untuk verifikasi JWT Clerk |
 | `CORS_ALLOWED_ORIGINS` | Ya | Backend | Origin frontend yang diizinkan |
+| `APP_ORIGIN` | Saat Clerk aktif | Backend | Origin utama aplikasi (harus terdaftar di `CORS_ALLOWED_ORIGINS`) |
+| `DATABASE_MAX_CONNECTIONS` | Tidak | Backend | Jumlah maksimum koneksi pool PostgreSQL (default `5`) |
 | `RUST_LOG` | Tidak | Backend | Level logging |
+| `AGENT_LLM_BASE_URL` | Opsional | Backend | URL OpenAI Chat Completions atau Worker gateway (`https://HOST-WORKER/v1`; `http://` hanya untuk loopback) |
+| `AGENT_LLM_MODEL` | Opsional | Backend | `invoa-team` untuk gateway tim atau nama model/combo lokal |
+| `AGENT_LLM_API_KEY` | Opsional | Backend | Diisi `GATEWAY_KEY` saat memakai gateway tim (bukan kunci provider) |
+| `AGENT_LLM_REASONING_EFFORT` | Tidak | Backend | Level reasoning opsional untuk model yang mendukung |
+| `AGENT_LLM_TIMEOUT_SECONDS` | Tidak | Backend | Batas waktu panggilan LLM di Rust (`1–120`, default `20`; gateway memakai deadline `16s`) |
+| `AGENT_TEAM_ACCESS` | Mode tim | Backend | `allowlist` (default aman) atau `clerk` (hanya produksi Clerk asli) |
+| `AGENT_TEAM_CLERK_IDS` | Mode allowlist | Backend | Daftar `sub` Clerk penguji dipisahkan koma |
 
 ## Frontend
 

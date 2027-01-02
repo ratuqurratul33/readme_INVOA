@@ -13,13 +13,21 @@ import { computeMenuHpp, formatRupiah, todayIso } from "../utils/format";
 
 import { readableReply } from "../integrations/agent-security/lib/tools";
 
-const livePrompts = (menu: string, cash: string) => [
-  menu === "Mochi Original Box" ? "Simulasi HPP Mochi Original Box jika Gula Pasir Rp17.500/kg" : "Hitung HPP " + menu,
-  "Catat biaya listrik 50rb dari " + cash,
-  "Buat invoice",
-  "Cek stok gula pasir",
-  "Beli gula pasir 10 kg Rp175.000 dari " + cash,
-];
+const livePrompts = (menu: string, cash: string, ingredient: string) => {
+  const prompts: string[] = [];
+  if (menu) {
+    prompts.push(
+      menu === "Mochi Original Box" && ingredient
+        ? `Simulasi HPP Mochi Original Box jika ${ingredient} Rp17.500/kg`
+        : `Hitung HPP ${menu}`,
+    );
+  }
+  if (cash) prompts.push(`Catat biaya listrik 50rb dari ${cash}`);
+  prompts.push("Buat invoice");
+  if (ingredient) prompts.push(`Cek stok ${ingredient}`);
+  if (ingredient && cash) prompts.push(`Beli ${ingredient} 10 kg Rp175.000 dari ${cash}`);
+  return prompts;
+};
 
 const QUICK_PROMPTS = [
   "Beli gula pasir 10 kg Rp175.000",
@@ -421,7 +429,14 @@ export function VoaAgentDrawer() {
                 Coba instruksi cepat
               </p>
               <div className="flex flex-col gap-1.5">
-                {(api ? livePrompts(menus[0]?.name ?? "", cashAccounts[0]?.name ?? "") : QUICK_PROMPTS).map((q) => (
+                {(api
+                  ? livePrompts(
+                      menus.find((m) => m.active)?.name ?? "",
+                      cashAccounts.find((a) => a.active)?.name ?? "",
+                      ingredients.find((i) => i.active)?.name ?? "",
+                    )
+                  : QUICK_PROMPTS
+                ).map((q) => (
                   <button
                     key={q}
                     type="button"

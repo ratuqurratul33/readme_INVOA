@@ -95,6 +95,23 @@ pub async fn record(
         )
         .into());
     }
+    if let Some(supplier_id) = purchase.supplier_id {
+        let valid_supplier: Option<bool> = sqlx::query_scalar(
+            "SELECT true FROM partners
+             WHERE profile_id = $1 AND id = $2 AND is_active AND role IN ('supplier', 'both')",
+        )
+        .bind(profile)
+        .bind(supplier_id)
+        .fetch_optional(&mut *db)
+        .await?;
+        if valid_supplier.is_none() {
+            return Err(ApiError::new(
+                ErrorCode::ConflictVersion,
+                "Pemasok berubah atau sudah tidak aktif. Tinjau ulang draft.",
+            )
+            .into());
+        }
+    }
     let id: String = sqlx::query_scalar(
         "INSERT INTO purchases (id, profile_id, supplier_id, cash_account_id, purchase_date,
              total_rp, source_channel, notes, idempotency_key)
@@ -113,14 +130,15 @@ pub async fn record(
     .await?;
     sqlx::query(
         "INSERT INTO cash_movements (id, profile_id, cash_account_id, direction, amount_rp,
-             source_type, source_id, notes, occurred_at)
-         VALUES (gen_random_uuid()::text, $1, $2, 'out', $3, 'purchase', $4, $5,
-             $6::text::timestamptz)",
+             source_type, source_id, source_channel, notes, occurred_at)
+         VALUES (gen_random_uuid()::text, $1, $2, 'out', $3, 'purchase', $4, $5, $6,
+             $7::text::timestamptz)",
     )
     .bind(profile)
     .bind(purchase.cash_account_id)
     .bind(purchase.total_rp)
     .bind(&id)
+    .bind(purchase.source)
     .bind(purchase.notes)
     .bind(&at)
     .execute(&mut *db)
