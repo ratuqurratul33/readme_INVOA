@@ -296,3 +296,43 @@ test("comparison dataset matches PR #17 seed math and SRS 11.3 worked example", 
   assert.equal(ds.srs_11_3_example.food_cost_pct, 45.07);
   assert.equal(ds.srs_11_3_example.gross_margin_pct, 54.93);
 });
+
+test("migration 0007 aligns tax toggle, cash movement source channel, partner email, profile header fields, and normalized catalog uniqueness", () => {
+  const migration0007Path = path.join(
+    moduleRoot,
+    "migrations",
+    "0007_master_data_alignment.sql",
+  );
+  assert.ok(
+    fs.existsSync(migration0007Path),
+    "0007_master_data_alignment.sql must exist",
+  );
+  const sql = fs.readFileSync(migration0007Path, "utf8");
+
+  assert.match(
+    sql,
+    /ALTER\s+TABLE\s+business_profiles[\s\S]*?default_tax_enabled\s+BOOLEAN\s+NOT\s+NULL\s+DEFAULT\s+FALSE/i,
+  );
+  assert.match(sql, /ALTER\s+TABLE\s+business_profiles[\s\S]*?\bbusiness_phone\s+TEXT\b/i);
+  assert.match(sql, /ALTER\s+TABLE\s+business_profiles[\s\S]*?\baddress\s+TEXT\b/i);
+  assert.match(
+    sql,
+    /ALTER\s+TABLE\s+business_profiles[\s\S]*?\binvoice_prefix\s+TEXT\s+NOT\s+NULL\s+DEFAULT\s+'INV'/i,
+  );
+  assert.match(
+    sql,
+    /ALTER\s+TABLE\s+cash_movements[\s\S]*?\bsource_channel\s+TEXT\s+NOT\s+NULL\s+DEFAULT\s+'manual'[\s\S]*?CHECK\s*\(\s*source_channel\s+IN\s*\(\s*'manual'\s*,\s*'csv'\s*,\s*'ocr'\s*,\s*'ai'\s*,\s*'seed'\s*\)\s*\)/i,
+  );
+  assert.match(
+    sql,
+    /ALTER\s+TABLE\s+partners[\s\S]*?\bemail\s+TEXT\b[\s\S]*?CHECK\s*\(/i,
+  );
+  assert.match(
+    sql,
+    /CREATE\s+UNIQUE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+uq_ingredients_profile_name_norm\s+ON\s+ingredients\s*\(\s*profile_id\s*,\s*LOWER\s*\(\s*BTRIM\s*\(\s*name\s*\)\s*\)\s*\)/i,
+  );
+  assert.match(
+    sql,
+    /CREATE\s+UNIQUE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+uq_menu_items_profile_name_norm\s+ON\s+menu_items\s*\(\s*profile_id\s*,\s*LOWER\s*\(\s*BTRIM\s*\(\s*name\s*\)\s*\)\s*\)/i,
+  );
+});

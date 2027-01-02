@@ -455,3 +455,155 @@ test("VOA sends invoice quantity only and refreshes after issue, never on previe
   assert.deepEqual(changes, ["invoice"]);
   assert.deepEqual(requests.slice(1), [{expected_version:1,patch:{quantity:3}},{expected_version:2}]);
 });
+
+test("loadSnapshot accepts ewallet cash accounts, partner address, and cash movements with source_type and normalized source", async () => {
+  const api = client((url) => {
+    const u = new URL(url);
+    const key = u.pathname + u.search;
+    const responses = {
+      "/api/v1/session": { profile_id: "p1" },
+      "/api/v1/profile": { id: "p1", name: "Mochi Hipud", owner_name: "Owner", currency: "IDR" },
+      "/api/v1/dashboard/summary": {
+        total_cash_rp: 1050000,
+        received_revenue_rp: 40000,
+        total_expenses_rp: 10000,
+      },
+      "/api/v1/settings/tax": { tax_enabled: false, tax_pct: 11 },
+      "/api/v1/partners?role=customer": [
+        {
+          id: "p_cust",
+          name: "Bu Sari",
+          role: "customer",
+          phone: "0812",
+          email: "sari@example.test",
+          address: "Jl. Braga 10",
+          active: true,
+          used_in_transaction: false,
+        },
+      ],
+      "/api/v1/partners?role=supplier": [],
+      "/api/v1/cash-accounts": [
+        { id: "c_cash", name: "Kas Utama", type: "cash", balance_rp: 500000, active: true },
+        { id: "c_bank", name: "Bank Demo", type: "bank", balance_rp: 300000, active: true },
+        { id: "c_ewallet", name: "QRIS Toko", type: "ewallet", balance_rp: 250000, active: true },
+      ],
+      "/api/v1/cash-accounts/c_cash/movements": [
+        {
+          id: "m1",
+          account_id: "c_cash",
+          direction: "in",
+          amount_rp: 500000,
+          label: "Saldo awal",
+          source_type: "opening_balance",
+          source: "seed",
+          ref_id: "c_cash",
+          created_at: "2026-12-01T00:00:00Z",
+        },
+      ],
+      "/api/v1/cash-accounts/c_bank/movements": [
+        {
+          id: "m2",
+          account_id: "c_bank",
+          direction: "in",
+          amount_rp: 40000,
+          label: "Bayar INV",
+          source_type: "payment",
+          source: "MANUAL",
+          ref_id: "inv_1",
+          created_at: "2026-12-02T00:00:00Z",
+        },
+      ],
+      "/api/v1/cash-accounts/c_ewallet/movements": [
+        {
+          id: "m3",
+          account_id: "c_ewallet",
+          direction: "out",
+          amount_rp: 10000,
+          label: "Beli gula",
+          source_type: "purchase",
+          source: "ocr",
+          ref_id: "pur_1",
+          created_at: "2026-12-03T00:00:00Z",
+        },
+      ],
+      "/api/v1/ingredients": [],
+      "/api/v1/menus": [],
+      "/api/v1/campaigns": [],
+      "/api/v1/invoices": [],
+      "/api/v1/expenses": [],
+    };
+    return ok(responses[key]);
+  });
+
+  const snap = await loadSnapshot(api, new AbortController().signal, false);
+  assert.deepEqual(
+    snap.cashAccounts.map((a) => a.type),
+    ["cash", "bank", "ewallet"],
+  );
+  assert.equal(snap.partners[0].address, "Jl. Braga 10");
+  assert.deepEqual(
+    snap.cashMovements.map((m) => ({
+      id: m.id,
+      sourceType: m.sourceType,
+      source: m.source,
+    })),
+    [
+      { id: "m1", sourceType: "opening_balance", source: "MANUAL" },
+      { id: "m2", sourceType: "payment", source: "MANUAL" },
+      { id: "m3", sourceType: "purchase", source: "OCR" },
+    ],
+  );
+});
+
+test("partnerPayload strips unsupported UI fields for strict backend validation and paymentMethodForAccount maps ewallet", async () => {
+  const { partnerPayload, paymentMethodForAccount } = await import("./src/data/snapshot.ts");
+  assert.deepEqual(
+    partnerPayload({
+      code: "MTR-01",
+      role: "customer",
+      name: "Bu Sari",
+      phone: "0812",
+      email: "sari@example.test",
+      city: "Bandung",
+      address: "Jl. Braga 10",
+      note: "Langganan",
+      bankName: "BCA",
+      bankAccountNo: "123",
+      bankAccountHolder: "Sari",
+      businessType: "UMKM",
+      taxId: "01.234",
+      billingAddress: "Jl. Asia Afrika",
+      picName: "Rina",
+      picRole: "Admin",
+      picPhone: "0813",
+      picEmail: "rina@example.test",
+      paymentTerm: "Net 7",
+      preferredMethod: "QRIS",
+    }),
+    {
+      name: "Bu Sari",
+      role: "customer",
+      phone: "0812",
+      address: "Jl. Braga 10",
+      note: "Langganan",
+    },
+  );
+  assert.deepEqual(
+    partnerPayload({
+      name: "Bu Dini",
+      role: "supplier",
+      phone: "0819",
+      address: undefined,
+      note: undefined,
+    }),
+    {
+      name: "Bu Dini",
+      role: "supplier",
+      phone: "0819",
+    },
+  );
+  assert.equal(paymentMethodForAccount("cash"), "TUNAI");
+  assert.equal(paymentMethodForAccount("bank"), "TRANSFER");
+  assert.equal(paymentMethodForAccount("ewallet"), "EWALLET");
+  assert.equal(paymentMethodForAccount(undefined), "TUNAI");
+});

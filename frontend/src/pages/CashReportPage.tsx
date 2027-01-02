@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDownRight, ArrowUpRight, Download, Landmark, Wallet } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Download, Landmark, Smartphone, Wallet } from "lucide-react";
 import { useApp } from "../data/demoStore";
 import { formatDateId, formatRupiah } from "../utils/format";
 import { Badge, PageHeader, StatCard, StateGate } from "../components/ui/Primitives";
@@ -53,9 +53,23 @@ export function CashReportPage() {
               key={a.id}
               label={a.name}
               value={formatRupiah(a.balanceRp)}
-              sublabel={a.type === "cash" ? "Kas Tunai" : "Rekening Bank"}
-              icon={a.type === "cash" ? <Wallet className="h-5 w-5" /> : <Landmark className="h-5 w-5" />}
-              accent={a.type === "cash" ? "cobalt" : "sky"}
+              sublabel={
+                a.type === "cash"
+                  ? "Kas Tunai"
+                  : a.type === "ewallet"
+                    ? "E-Wallet"
+                    : "Rekening Bank"
+              }
+              icon={
+                a.type === "cash" ? (
+                  <Wallet className="h-5 w-5" />
+                ) : a.type === "ewallet" ? (
+                  <Smartphone className="h-5 w-5" />
+                ) : (
+                  <Landmark className="h-5 w-5" />
+                )
+              }
+              accent={a.type === "cash" ? "cobalt" : a.type === "ewallet" ? "gold" : "sky"}
             />
           ))}
           <StatCard

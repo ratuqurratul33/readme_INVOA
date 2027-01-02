@@ -251,8 +251,8 @@ interface AppContextValue {
   notify: (kind: ToastItem["kind"], title: string, detail?: string) => void;
 
   updateProfileTax: (taxEnabled: boolean, taxPct: number) => void;
-  addPartner: (input: { role: PartnerRole; name: string; phone: string; email?: string; note?: string }) => MaybeAsync<Partner | undefined>;
-  updatePartner: (id: string, patch: Partial<Pick<Partner, "name" | "phone" | "email" | "note">>) => MaybeAsync<void | boolean>;
+  addPartner: (input: { role: PartnerRole; name: string; phone: string; email?: string; address?: string; note?: string }) => MaybeAsync<Partner | undefined>;
+  updatePartner: (id: string, patch: Partial<Pick<Partner, "role" | "name" | "phone" | "email" | "address" | "note">>) => MaybeAsync<void | boolean>;
   togglePartnerActive: (id: string) => MaybeAsync<void | boolean>;
 
   createInvoice: (input: CreateInvoiceInput) => MaybeAsync<{ ok: boolean; message: string; invoice?: Invoice }>;
@@ -389,13 +389,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [appendAudit, notify]);
 
   const addPartner = useCallback(
-    (input: { role: PartnerRole; name: string; phone: string; email?: string; note?: string }): Partner => {
+    (input: { role: PartnerRole; name: string; phone: string; email?: string; address?: string; note?: string }): Partner => {
       const created: Partner = {
         id: uid("partner"),
         role: input.role,
         name: input.name.trim(),
         phone: input.phone.trim(),
         email: input.email?.trim() || undefined,
+        address: input.address?.trim() || undefined,
         note: input.note?.trim() || undefined,
         active: true,
         usedInTransaction: false,
@@ -409,7 +410,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const updatePartner = useCallback(
-    (id: string, patch: Partial<Pick<Partner, "name" | "phone" | "email" | "note">>) => {
+    (id: string, patch: Partial<Pick<Partner, "role" | "name" | "phone" | "email" | "address" | "note">>) => {
       setPartners((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
       appendAudit("MANUAL", "UPDATE_PARTNER", `Memperbarui data mitra ${id}.`);
       notify("success", "Data mitra diperbarui");

@@ -37,7 +37,7 @@ export interface Partner {
 export interface CashAccount {
   id: string;
   name: string;
-  type: "cash" | "bank";
+  type: "cash" | "bank" | "ewallet";
   balanceRp: number;
   active: boolean;
 }
@@ -49,6 +49,7 @@ export interface CashMovement {
   amountRp: number;
   label: string;
   source: AuditSource;
+  sourceType?: "opening_balance" | "payment" | "purchase" | "expense" | "adjustment";
   refId: string;
   createdAt: string;
 }

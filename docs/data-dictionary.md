@@ -38,8 +38,14 @@ PK berarti kunci primer. FK berarti kunci asing. Kolom wajib tidak menerima NULL
 | currency | TEXT | Ya | 'IDR' | – |
 | default_tax_name | TEXT | Tidak | – | – |
 | default_tax_rate_pct | NUMERIC(5,2) | Ya | 0 | – |
+| default_tax_enabled | BOOLEAN | Ya | FALSE | Status aktif pajak bawaan, terpisah dari tarif |
+| business_phone | TEXT | Tidak | – | Opsional, maksimal 32 byte tanpa karakter kontrol |
+| address | TEXT | Tidak | – | Opsional, maksimal 300 byte tanpa karakter kontrol |
+| invoice_prefix | TEXT | Ya | 'INV' | Maksimal 16 byte tanpa spasi atau karakter kontrol |
 | created_at | TIMESTAMPTZ | Ya | NOW() | – |
 | updated_at | TIMESTAMPTZ | Ya | NOW() | – |
+
+[Migrasi 0007](../modules/data-hpp/migrations/0007_master_data_alignment.sql) menambahkan `default_tax_enabled` agar menonaktifkan pajak tidak menghapus tarif tersimpan, serta kolom header profil usaha.
 
 ## Mitra · partners
 
@@ -50,6 +56,7 @@ PK berarti kunci primer. FK berarti kunci asing. Kolom wajib tidak menerima NULL
 | role | TEXT | Ya | – | – |
 | name | TEXT | Ya | – | – |
 | phone | TEXT | Tidak | – | – |
+| email | TEXT | Tidak | – | Opsional, maksimal 254 byte tanpa spasi atau karakter kontrol |
 | address | TEXT | Tidak | – | – |
 | notes | TEXT | Tidak | – | – |
 | is_active | BOOLEAN | Ya | TRUE | – |
@@ -65,7 +72,7 @@ Kombinasi unik (profile_id, id).
 | id | TEXT | Ya | – | PK |
 | profile_id | TEXT | Ya | – | FK → business_profiles.id |
 | name | TEXT | Ya | – | – |
-| account_type | TEXT | Ya | 'cash' | – |
+| account_type | TEXT | Ya | 'cash' | CHECK: 'cash', 'bank', 'ewallet' |
 | opening_balance_rp | BIGINT | Ya | 0 | – |
 | balance_rp | BIGINT | Ya | 0 | – |
 | opening_balance_date | DATE | Ya | CURRENT_DATE | – |
@@ -84,13 +91,14 @@ Kombinasi unik (profile_id, id), (profile_id, name).
 | cash_account_id | TEXT | Ya | – | FK (profile_id, cash_account_id) → cash_accounts(profile_id, id) |
 | direction | TEXT | Ya | – | – |
 | amount_rp | BIGINT | Ya | – | – |
-| source_type | TEXT | Ya | – | – |
+| source_type | TEXT | Ya | – | Peristiwa bisnis: 'opening_balance', 'payment', 'purchase', 'expense', 'adjustment' |
+| source_channel | TEXT | Ya | 'manual' | Kanal input: 'manual', 'csv', 'ocr', 'ai', 'seed' |
 | source_id | TEXT | Ya | – | – |
 | occurred_at | TIMESTAMPTZ | Ya | NOW() | – |
 | notes | TEXT | Tidak | – | – |
 | created_at | TIMESTAMPTZ | Ya | NOW() | – |
 
-Kombinasi unik (profile_id, source_type, source_id).
+Kombinasi unik (profile_id, source_type, source_id). Kolom `source_channel` (Migrasi 0007) terpisah dari `source_type` agar kunci keunikan peristiwa bisnis tetap utuh.
 
 ## Bahan dan kemasan · ingredients
 
@@ -112,7 +120,7 @@ Kombinasi unik (profile_id, source_type, source_id).
 | created_at | TIMESTAMPTZ | Ya | NOW() | – |
 | updated_at | TIMESTAMPTZ | Ya | NOW() | – |
 
-Kombinasi unik (profile_id, id), (profile_id, name).
+Kombinasi unik (profile_id, id), (profile_id, name). Indeks unik `uq_ingredients_profile_name_norm` (Migrasi 0007) mencegah duplikasi `(profile_id, LOWER(BTRIM(name)))`.
 
 ## Riwayat harga bahan · ingredient_price_histories
 
@@ -192,7 +200,7 @@ Kombinasi unik (recipe_component_id, ingredient_id).
 | created_at | TIMESTAMPTZ | Ya | NOW() | – |
 | updated_at | TIMESTAMPTZ | Ya | NOW() | – |
 
-Kombinasi unik (profile_id, id), (profile_id, name).
+Kombinasi unik (profile_id, id), (profile_id, name). Indeks unik `uq_menu_items_profile_name_norm` (Migrasi 0007) mencegah duplikasi `(profile_id, LOWER(BTRIM(name)))`.
 
 ## Komposisi menu · menu_compositions
 

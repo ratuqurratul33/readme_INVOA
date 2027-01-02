@@ -4,7 +4,7 @@ import { useLocation } from "react-router-dom";
 import { AppShell } from "../layouts/AppShell";
 import { AppContext, useApp } from "./demoStore";
 import { connect, expenseError, segment, type Backend } from "./backend";
-import { loadSnapshot, type Snapshot } from "./snapshot";
+import { loadSnapshot, partnerPayload, paymentMethodForAccount, type Snapshot } from "./snapshot";
 import { ApiFailure } from "../../../modules/frontend-integration/src/api";
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL;
@@ -179,19 +179,19 @@ export function ApiWorkspace({ api, logout }: { api: Backend; logout: () => void
             api.pay(
               id,
               account,
-              s.cashAccounts.find((a) => a.id === account)?.type === "bank" ? "TRANSFER" : "TUNAI",
+              paymentMethodForAccount(s.cashAccounts.find((a) => a.id === account)?.type),
             ),
           ),
         cancelInvoice: (id) => save(() => api.write("invoices/" + segment(id) + "/cancel", {})),
         issueInvoice: () => ({ ok: false, message: "Rute penerbitan belum tersedia." }),
         addPartner: async (x) => {
-          const res = await save(() => api.write("partners", { ...x }));
+          const res = await save(() => api.write("partners", partnerPayload(x)));
           const id = res.result?.id ?? res.result?.partner_id;
           return typeof id === "string"
             ? { ...x, id, active: true, usedInTransaction: false }
             : undefined;
         },
-        updatePartner: (id, patch) => change("partners", { id, ...patch }, "patch"),
+        updatePartner: (id, patch) => change("partners", { id, ...partnerPayload(patch) }, "patch"),
         togglePartnerActive: (id) => toggle("partners", id, s.partners),
         addIngredient: (x) =>
           change("ingredients", {

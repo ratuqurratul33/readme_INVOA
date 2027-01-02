@@ -6,7 +6,14 @@ const id = z.string().min(1),
   num = z.number(),
   rp = z.int(),
   bool = z.boolean();
-const source = z.enum(["MANUAL", "CSV", "OCR", "AI"]);
+const source = z.preprocess(
+  (value) => {
+    if (typeof value !== "string") return value;
+    const normalized = value.trim().toUpperCase();
+    return normalized === "SEED" ? "MANUAL" : normalized;
+  },
+  z.enum(["MANUAL", "CSV", "OCR", "AI"]),
+);
 const profile = z.object({ id, name: id, ownerName: id, currency: z.literal("IDR") });
 const partner = z.object({
   id,
@@ -14,6 +21,7 @@ const partner = z.object({
   role: z.enum(["supplier", "customer", "both"]),
   phone: str,
   email: str.optional(),
+  address: str.optional(),
   note: str.optional(),
   active: bool,
   usedInTransaction: bool,
@@ -21,7 +29,7 @@ const partner = z.object({
 const account = z.object({
   id,
   name: id,
-  type: z.enum(["cash", "bank"]),
+  type: z.enum(["cash", "bank", "ewallet"]),
   balanceRp: rp,
   active: bool,
 });
@@ -32,6 +40,7 @@ const movement = z.object({
   amountRp: rp,
   label: str,
   source,
+  sourceType: z.enum(["opening_balance", "payment", "purchase", "expense", "adjustment"]).optional(),
   refId: id,
   createdAt: id,
 });
@@ -294,4 +303,27 @@ export async function loadSnapshot(api: Backend, signal: AbortSignal, settings: 
     stockMovements: [],
   };
 }
+const PARTNER_PAYLOAD_KEYS = ["name", "role", "phone", "address", "note"] as const;
+
+// Strip UI-only partner fields so strict backend deserialization accepts the payload.
+export function partnerPayload(input: {
+  name?: string;
+  role?: "customer" | "supplier" | "both";
+  phone?: string;
+  address?: string;
+  note?: string;
+}): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of PARTNER_PAYLOAD_KEYS) {
+    if (input[key] !== undefined) out[key] = input[key];
+  }
+  return out;
+}
+
+export function paymentMethodForAccount(type?: "cash" | "bank" | "ewallet") {
+  if (type === "bank") return "TRANSFER";
+  if (type === "ewallet") return "EWALLET";
+  return "TUNAI";
+}
+
 export type Snapshot = Awaited<ReturnType<typeof loadSnapshot>>;

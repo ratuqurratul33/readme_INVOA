@@ -9,7 +9,10 @@ Satu entitas bisnis terisolasi yang memiliki data mitra, bahan, resep, menu, kas
 Entitas pihak eksternal yang bertransaksi dengan usaha. Satu mitra memiliki peran `customer` (pelanggan), `supplier` (pemasok), atau `both` (keduanya). Pelanggan yang ditambahkan dari draft invoice disimpan pada daftar Mitra yang sama.
 
 ## Tempat Kas
-Akun penyimpanan dana usaha (misalnya Kas Utama atau rekening operasional) tempat mutasi kas masuk dan keluar dicatat. Saldo tempat kas selalu sama dengan saldo awal ditambah seluruh mutasi kas sah.
+Akun penyimpanan dana usaha (kas tunai, rekening bank, atau e-wallet) tempat mutasi kas masuk dan keluar dicatat. Saldo tempat kas selalu sama dengan saldo awal ditambah seluruh mutasi kas sah.
+
+## Jenis Mutasi Kas dan Kanal Input
+Jenis mutasi kas menyatakan peristiwa bisnis yang menggerakkan dana (saldo awal, pembayaran invoice, pembelian bahan, biaya operasional, atau penyesuaian). Kanal input menyatakan jalur masuk data tersebut (manual, CSV, OCR, AI, atau seed demo). Keduanya dipisahkan agar satu peristiwa bisnis tetap unik sekaligus tetap dapat diaudit asal pencatatannya.
 
 ## Bahan dan Satuan Dasar
 Item persediaan berupa bahan baku makanan atau kemasan. Setiap bahan memiliki satu satuan dasar tetap (`g`, `ml`, atau `pcs`). Jumlah pembelian dalam satuan turunan yang kompatibel (misalnya `kg` atau `l`) selalu diseragamkan ke satuan dasar.
